@@ -45,6 +45,7 @@ echo "🔧 Generating .env file..."
 cat > .env <<EOL
 # Project environment variables
 PROJECT_NAME=${REPO_NAME}
+COMPOSE_PROJECT_NAME=${REPO_NAME}
 
 # Database Configuration
 POSTGRES_USER=${DB_USER}
