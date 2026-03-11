@@ -5,11 +5,18 @@ import asyncpg
 import os
 import time
 
+from backend.db import engine
+from backend.models import Base
+
 # Lifecycle events
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     print("🚀 FastAPI starting...")
+    async with engine.begin() as conn:
+        # Note: In production you should use alembic instead of create_all
+        await conn.run_sync(Base.metadata.create_all)
+    print("✅ Database tables ensured.")
     yield
     # Shutdown
     print("🛑 FastAPI shutting down...")
@@ -45,6 +52,10 @@ app.add_middleware(
 )
 
 # Health check endpoint
+from backend.api import router as api_router
+
+app.include_router(api_router, prefix="/v1")
+
 @app.get("/health")
 async def health_check():
     return {
@@ -54,7 +65,7 @@ async def health_check():
 
 # Database health helper
 async def check_database_connection() -> dict:
-    database_url = os.getenv("DATABASE_URL", "postgresql://postgres:1122@db:5432/postgres")
+    database_url = os.getenv("DATABASE_URL", "postgresql://postgres:1122@db:5432/postgres").replace("postgresql+asyncpg://", "postgresql://")
     start_time = time.perf_counter()
     try:
         conn = await asyncpg.connect(database_url)
