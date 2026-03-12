@@ -140,7 +140,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	<div class="flex items-center gap-2">
+	<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
 		<div class="relative flex-1 group">
 			<div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-muted-foreground">
 				<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list-todo"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>
@@ -160,25 +160,27 @@
 			</button>
 		</div>
 
-		<button 
-			onclick={handleAdd}
-			disabled={hasDrafts}
-			class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-600/90 h-10 px-4 py-2 gap-2"
-		>
-			<Plus class="h-4 w-4" /> ADD
-		</button>
-		
-		<button
-			onclick={handleAIMagic}
-			disabled={aiLoading || !inputValue.trim() || hasDrafts}
-			class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 gap-2"
-		>
-			{#if aiLoading}
-				<Loader2 class="h-4 w-4 text-purple-500 animate-spin" /> Processing...
-			{:else}
-				<Wand2 class="h-4 w-4 text-purple-500" /> AI Magic
-			{/if}
-		</button>
+		<div class="flex items-center gap-2">
+			<button 
+				onclick={handleAdd}
+				disabled={hasDrafts}
+				class="flex-1 sm:flex-none inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-600/90 h-10 px-4 py-2 gap-2"
+			>
+				<Plus class="h-4 w-4" /> ADD
+			</button>
+			
+			<button
+				onclick={handleAIMagic}
+				disabled={aiLoading || !inputValue.trim() || hasDrafts}
+				class="flex-1 sm:flex-none inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 gap-2"
+			>
+				{#if aiLoading}
+					<Loader2 class="h-4 w-4 text-purple-500 animate-spin" /> <span class="hidden sm:inline">Processing...</span>
+				{:else}
+					<Wand2 class="h-4 w-4 text-purple-500" /> <span class="hidden sm:inline">AI Magic</span>
+				{/if}
+			</button>
+		</div>
 	</div>
 
 	<!-- Record button -->

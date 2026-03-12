@@ -32,29 +32,35 @@
 	}
 </script>
 
-<div class="flex items-center justify-between py-3 px-4 hover:bg-muted/30 transition-colors group/row rounded-md">
-	<div class="flex items-center gap-4">
-		<Checkbox checked={checked} onCheckedChange={handleCheckedChange} class="h-5 w-5 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground border-muted-foreground/30" />
+<div class="flex items-start justify-between py-3 px-4 hover:bg-muted/30 transition-colors group/row rounded-md gap-3">
+	<div class="flex items-start gap-3 min-w-0 flex-1">
+		<div class="pt-0.5 flex-shrink-0">
+			<Checkbox checked={checked} onCheckedChange={handleCheckedChange} class="h-5 w-5 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground border-muted-foreground/30" />
+		</div>
 		
-		<div class="flex items-center gap-2">
-			{#if projectName}
-				<div class="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-sm">
-					<span class="w-2 h-2 rounded-full {projectColor}"></span>
-					{projectName}
-				</div>
-			{/if}
-			
-			<span class="text-foreground text-sm font-medium {checked ? 'line-through text-muted-foreground' : ''}">
+		<div class="flex flex-col gap-1 min-w-0 flex-1">
+			<p class="text-foreground text-sm font-medium leading-snug break-words whitespace-normal {checked ? 'line-through text-muted-foreground' : ''}">
 				{title}
-			</span>
+			</p>
 			
-			{#if isRecurring}
-				<RefreshCw class="h-3.5 w-3.5 text-muted-foreground" />
-			{/if}
-			
-			{#if dueDateStr}
-				<span class="text-red-500 text-xs italic ml-1">- Due {dueDateStr}</span>
-			{/if}
+			<div class="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+				{#if projectName}
+					<span class="flex items-center gap-1.5 bg-muted/50 px-1.5 py-0.5 rounded-sm whitespace-nowrap">
+						<span class="w-2 h-2 rounded-full flex-shrink-0 {projectColor}"></span>
+						<span class="truncate max-w-[120px]">{projectName}</span>
+					</span>
+				{/if}
+				
+				{#if isRecurring}
+					<span class="flex items-center gap-1 bg-muted/30 px-1 py-0.5 rounded-sm" title="Recurring task">
+						<RefreshCw class="h-3 w-3" />
+					</span>
+				{/if}
+				
+				{#if dueDateStr}
+					<span class="flex-shrink-0 text-red-500 font-medium">Due {dueDateStr}</span>
+				{/if}
+			</div>
 		</div>
 	</div>
 

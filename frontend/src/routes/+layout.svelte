@@ -58,11 +58,11 @@
 			<!-- Global Header -->
 			<header class="flex h-14 shrink-0 items-center gap-4 px-4 w-full z-50">
 				<!-- Logo -->
-				<div class="flex items-center gap-2 font-semibold text-lg text-primary mr-2">
+				<div class="flex items-center gap-2 font-semibold text-lg text-primary mr-2 flex-shrink-0">
 					<div class="h-6 w-6 rounded-sm bg-primary text-primary-foreground flex items-center justify-center">
 						<span class="text-xs font-bold">J</span>
 					</div>
-					Jotty
+					<span class="hidden sm:inline-block">Jotty</span>
 				</div>
 				
 				<Sidebar.Trigger class="text-muted-foreground hover:text-foreground" />
