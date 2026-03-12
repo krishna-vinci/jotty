@@ -1,11 +1,21 @@
 <script lang="ts">
-	import { HelpCircle, Plus, Wand2, Mic } from 'lucide-svelte';
+	import { HelpCircle, Plus, Wand2, Mic, Loader2 } from 'lucide-svelte';
 	import { parseQuickAdd, type ParsedTask } from '$lib/quick-add-parser';
+	import { authInit } from '$lib/auth-fetch';
+	import DraftReviewCard from './DraftReviewCard.svelte';
 
-	export let onAdd: (task: ParsedTask) => void = () => {};
+	let { onAdd = (_task: ParsedTask) => {} }: { onAdd: (task: ParsedTask) => void } = $props();
 
-	let inputValue = '';
-	let isRecording = false;
+	let inputValue = $state('');
+	let isRecording = $state(false);
+	let aiLoading = $state(false);
+	let mediaRecorder: MediaRecorder | null = null;
+	let audioChunks: Blob[] = [];
+
+	// Draft review state
+	let hasDrafts = $state(false);
+	let draftSummary = $state<string | null>(null);
+	let draftTasks = $state<Array<{ content: string; project_name?: string | null; tags?: string[]; priority?: number | null }>>([]);
 
 	function handleAdd() {
 		if (!inputValue.trim()) return;
@@ -20,9 +30,112 @@
 		}
 	}
 
-	function toggleRecording() {
-		isRecording = !isRecording;
-		// To be implemented: whisper / audio recording
+	// Show AI-generated drafts in the review card
+	function showDrafts(data: { tasks?: any[]; summary?: string | null }) {
+		if (data.tasks && data.tasks.length > 0) {
+			draftTasks = data.tasks;
+			draftSummary = data.summary ?? null;
+			hasDrafts = true;
+		}
+	}
+
+	// When user confirms selected drafts from the card
+	function handleDraftsConfirmed(tasks: ParsedTask[]) {
+		for (const task of tasks) {
+			onAdd(task);
+		}
+		inputValue = '';
+		hasDrafts = false;
+	}
+
+	function handleDraftsCancelled() {
+		hasDrafts = false;
+		draftTasks = [];
+	}
+
+	// AI Magic: send text to the AI ingest endpoint
+	async function handleAIMagic() {
+		const text = inputValue.trim();
+		if (!text) return;
+
+		aiLoading = true;
+		try {
+			const res = await fetch('/v1/ingest/text', authInit({
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ text }),
+			}));
+
+			if (res.ok) {
+				const data = await res.json();
+				showDrafts(data);
+			} else {
+				console.error('AI Magic failed:', await res.text());
+			}
+		} catch (err) {
+			console.error('AI Magic error:', err);
+		} finally {
+			aiLoading = false;
+		}
+	}
+
+	// Voice recording: capture audio and send to ingest/voice
+	async function toggleRecording() {
+		if (isRecording && mediaRecorder) {
+			mediaRecorder.stop();
+			isRecording = false;
+			return;
+		}
+
+		try {
+			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			audioChunks = [];
+			mediaRecorder = new MediaRecorder(stream);
+
+			mediaRecorder.ondataavailable = (e) => {
+				if (e.data.size > 0) audioChunks.push(e.data);
+			};
+
+			mediaRecorder.onstop = async () => {
+				stream.getTracks().forEach((t) => t.stop());
+				const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+				await sendVoiceRecording(audioBlob);
+			};
+
+			mediaRecorder.start();
+			isRecording = true;
+		} catch (err) {
+			console.error('Microphone access denied:', err);
+		}
+	}
+
+	async function sendVoiceRecording(blob: Blob) {
+		aiLoading = true;
+		try {
+			const formData = new FormData();
+			formData.append('file', blob, 'recording.webm');
+
+			const token = localStorage.getItem('jotty_token');
+			const headers: Record<string, string> = {};
+			if (token) headers['Authorization'] = `Bearer ${token}`;
+
+			const res = await fetch('/v1/ingest/voice', {
+				method: 'POST',
+				headers,
+				body: formData,
+			});
+
+			if (res.ok) {
+				const data = await res.json();
+				showDrafts(data);
+			} else {
+				console.error('Voice ingest failed:', await res.text());
+			}
+		} catch (err) {
+			console.error('Voice ingest error:', err);
+		} finally {
+			aiLoading = false;
+		}
 	}
 </script>
 
@@ -36,9 +149,10 @@
 			<input
 				type="text"
 				class="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 pl-10 pr-10 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-				placeholder="Add a task..."
+				placeholder="Add a task... (Try: 'Buy milk tomorrow @home #errands p1')"
 				bind:value={inputValue}
-				on:keydown={handleKeyDown}
+				onkeydown={handleKeyDown}
+				disabled={hasDrafts}
 			/>
 
 			<button class="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground">
@@ -47,25 +161,51 @@
 		</div>
 
 		<button 
-			on:click={handleAdd}
+			onclick={handleAdd}
+			disabled={hasDrafts}
 			class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-600/90 h-10 px-4 py-2 gap-2"
 		>
 			<Plus class="h-4 w-4" /> ADD
 		</button>
 		
-		<button class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 gap-2">
-			<Wand2 class="h-4 w-4 text-purple-500" /> AI Magic
+		<button
+			onclick={handleAIMagic}
+			disabled={aiLoading || !inputValue.trim() || hasDrafts}
+			class="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 gap-2"
+		>
+			{#if aiLoading}
+				<Loader2 class="h-4 w-4 text-purple-500 animate-spin" /> Processing...
+			{:else}
+				<Wand2 class="h-4 w-4 text-purple-500" /> AI Magic
+			{/if}
 		</button>
 	</div>
 
-	<!-- Record button in the center below the input -->
+	<!-- Record button -->
 	<div class="flex justify-center mt-2">
 		<button 
-			on:click={toggleRecording}
-			class="flex items-center justify-center gap-2 px-6 py-3 rounded-full text-white font-medium shadow-md transition-all duration-300 {isRecording ? 'bg-red-500 hover:bg-red-600 animate-pulse' : 'bg-slate-700 hover:bg-slate-600'}"
+			onclick={toggleRecording}
+			disabled={aiLoading || hasDrafts}
+			class="flex items-center justify-center gap-2 px-6 py-3 rounded-full text-white font-medium shadow-md transition-all duration-300 {isRecording ? 'bg-red-500 hover:bg-red-600 animate-pulse' : 'bg-slate-700 hover:bg-slate-600'} disabled:opacity-50"
 		>
-			<Mic class="h-5 w-5" /> 
-			{isRecording ? "Recording..." : "Record Brain Dump"}
+			{#if aiLoading}
+				<Loader2 class="h-5 w-5 animate-spin" /> Processing...
+			{:else}
+				<Mic class="h-5 w-5" /> 
+				{isRecording ? "Stop Recording" : "Record Brain Dump"}
+			{/if}
 		</button>
 	</div>
+
+	<!-- Inline Draft Review Card -->
+	{#if hasDrafts}
+		<div class="animate-in fade-in slide-in-from-top-4 duration-300">
+			<DraftReviewCard
+				summary={draftSummary}
+				tasks={draftTasks}
+				onConfirm={handleDraftsConfirmed}
+				onCancel={handleDraftsCancelled}
+			/>
+		</div>
+	{/if}
 </div>

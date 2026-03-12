@@ -220,16 +220,8 @@ class TeamResponse(TeamBase):
 
 
 class TeamMemberBase(BaseModel):
-    member_identifier: str = Field(min_length=1, max_length=255)
+    user_id: int
     is_team_admin: bool = False
-
-    @field_validator("member_identifier")
-    @classmethod
-    def validate_member_identifier(cls, value: str) -> str:
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("member_identifier must not be empty")
-        return stripped
 
 
 class TeamMemberCreate(TeamMemberBase):
@@ -240,9 +232,11 @@ class TeamMemberUpdate(BaseModel):
     is_team_admin: bool
 
 
-class TeamMemberResponse(TeamMemberBase):
+class TeamMemberResponse(BaseModel):
     id: int
     team_id: int
+    user_id: int
+    is_team_admin: bool
     created_at: datetime
 
     class Config:
@@ -250,22 +244,14 @@ class TeamMemberResponse(TeamMemberBase):
 
 
 class ProjectUserShareCreate(BaseModel):
-    member_identifier: str = Field(min_length=1, max_length=255)
+    user_id: int
     permission: SharePermission = SharePermission.READ
-
-    @field_validator("member_identifier")
-    @classmethod
-    def validate_member_identifier(cls, value: str) -> str:
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("member_identifier must not be empty")
-        return stripped
 
 
 class ProjectUserShareResponse(BaseModel):
     id: int
     project_id: int
-    member_identifier: str
+    user_id: int
     permission: SharePermission
     created_at: datetime
 

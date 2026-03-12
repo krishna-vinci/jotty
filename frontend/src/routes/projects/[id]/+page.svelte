@@ -7,6 +7,7 @@
 	import { Filter, MoreHorizontal } from "lucide-svelte";
 	import type { ParsedTask } from "$lib/quick-add-parser";
 	import type { PageData } from "./$types";
+	import { authInit } from "$lib/auth-fetch";
 
 	let { data }: { data: PageData } = $props();
 
@@ -23,15 +24,14 @@
 
 	async function handleTaskAdd(task: ParsedTask) {
 		try {
-			const res = await fetch("/v1/tasks", {
+			const res = await fetch("/v1/tasks", authInit({
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					content: task.title,
 					project_id: project ? project.id : null,
-					// other properties: priority, labels, dueDate
 				})
-			});
+			}));
 
 			if (res.ok) {
 				const newTask = await res.json();
@@ -50,11 +50,11 @@
 		projectTasks = [...projectTasks];
 
 		try {
-			const res = await fetch(`/v1/tasks/${task.id}`, {
-				method: "PUT",
+			const res = await fetch(`/v1/tasks/${task.id}`, authInit({
+				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ status: task.status })
-			});
+			}));
 			if (!res.ok) {
 				task.status = originalStatus;
 				projectTasks = [...projectTasks];

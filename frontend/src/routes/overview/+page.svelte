@@ -5,6 +5,7 @@
 	import * as Card from "$lib/components/ui/card/index.js";
 	import type { ParsedTask } from "$lib/quick-add-parser";
 	import type { PageData } from "./$types";
+	import { authInit } from "$lib/auth-fetch";
 
 	let { data }: { data: PageData } = $props();
 
@@ -33,14 +34,14 @@
 				if (p) projectId = p.id;
 			}
 
-			const res = await fetch("/v1/tasks", {
+			const res = await fetch("/v1/tasks", authInit({
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					content: task.title,
 					project_id: projectId,
 				})
-			});
+			}));
 
 			if (res.ok) {
 				const newTask = await res.json();
@@ -59,11 +60,11 @@
 		tasks = [...tasks]; // trigger reactivity
 
 		try {
-			const res = await fetch(`/v1/tasks/${task.id}`, {
-				method: "PUT",
+			const res = await fetch(`/v1/tasks/${task.id}`, authInit({
+				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ status: task.status })
-			});
+			}));
 			if (!res.ok) {
 				task.status = originalStatus;
 				tasks = [...tasks];
