@@ -3,9 +3,46 @@ import json
 from openai import AsyncOpenAI
 import httpx
 from backend.config import settings
-from backend.schemas import DraftResponse
+from backend.schemas import DraftResponse, AIDraftTask
 
 logger = logging.getLogger(__name__)
+
+
+def _coerce_task_dict(task: dict) -> dict:
+    """Normalize possibly malformed task dictionaries before pydantic validation."""
+    if not isinstance(task, dict):
+        return {}
+    return {
+        "content": task.get("content", ""),
+        "project_name": task.get("project_name"),
+        "tags": task.get("tags", []),
+        "priority": task.get("priority"),
+        "assignees": task.get("assignees", []),
+        "due_at": task.get("due_at"),
+        "repeat_rule": task.get("repeat_rule"),
+    }
+
+
+def _sanitize_draft_payload(data: dict) -> DraftResponse:
+    """Enforce schema and drop invalid tasks instead of failing whole response."""
+    raw_tasks = data.get("tasks", [])
+    parsed_tasks: list[AIDraftTask] = []
+
+    if isinstance(raw_tasks, list):
+        for raw_task in raw_tasks:
+            try:
+                candidate = AIDraftTask(**_coerce_task_dict(raw_task))
+                if not candidate.content:
+                    continue
+                parsed_tasks.append(candidate)
+            except Exception:
+                continue
+
+    summary = data.get("summary")
+    if not isinstance(summary, str):
+        summary = "Parsed tasks from input."
+
+    return DraftResponse(tasks=parsed_tasks, summary=summary)
 
 # Initialize AsyncOpenAI client dynamically
 client = None
@@ -34,17 +71,31 @@ async def parse_brain_dump(text: str) -> DraftResponse:
         ai_client = get_openai_client()
         
         system_message = (
-            "You are an AI assistant for 'Jotify', a frictionless task orchestrator.\n"
-            "Your job is to parse unstructured text or 'brain dumps' from the user and extract actionable tasks.\n"
-            "Identify distinct tasks. If a project or tag is mentioned (e.g. @homelab, #urgent), extract them.\n"
-            "You MUST output the result in valid JSON format exactly matching this schema:\n"
+            "You are an AI parser for Jotty.\n"
+            "Parse user text into actionable tasks and return JSON only.\n"
+            "Support Vikunja-style hints in text:\n"
+            "- +ProjectName -> project_name\n"
+            "- @username -> assignees[]\n"
+            "- *label -> tags[]\n"
+            "- !1..!5 -> priority\n"
+            "- natural language dates/times -> due_at as ISO 8601 when confident\n"
+            "- repeating phrases like 'every 2 weeks' -> repeat_rule\n"
+            "Return strict JSON matching:\n"
             "{\n"
             "  \"tasks\": [\n"
-            "    {\"content\": \"Task description\", \"project_name\": \"Project if any\", \"tags\": [\"tag1\"]}\n"
+            "    {\n"
+            "      \"content\": \"string\",\n"
+            "      \"project_name\": \"string|null\",\n"
+            "      \"tags\": [\"string\"],\n"
+            "      \"priority\": 1,\n"
+            "      \"assignees\": [\"username\"],\n"
+            "      \"due_at\": \"2026-03-12T17:00:00Z\",\n"
+            "      \"repeat_rule\": \"every week\"\n"
+            "    }\n"
             "  ],\n"
-            "  \"summary\": \"Brief summary of what was parsed\"\n"
+            "  \"summary\": \"string\"\n"
             "}\n"
-            "Only output the raw JSON, no markdown formatting."
+            "Rules: no markdown fences, no extra keys, no prose outside JSON."
         )
         
         user_message = f"Parse the following input into tasks:\n\n{text}"
@@ -69,9 +120,10 @@ async def parse_brain_dump(text: str) -> DraftResponse:
             answer = answer[3:-3].strip()
             
         data = json.loads(answer)
-        
-        # Validate and convert using Pydantic
-        return DraftResponse(**data)
+        if not isinstance(data, dict):
+            raise ValueError("LLM response is not a JSON object")
+
+        return _sanitize_draft_payload(data)
         
     except Exception as e:
         logger.error(f"Error parsing brain dump via AI: {e}")
