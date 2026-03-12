@@ -1,6 +1,8 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, HandleFetch } from '@sveltejs/kit';
 
-const API_BASE_URL = process.env.API_BASE_URL || 'http://backend:8000';
+// Determine the backend URL based on whether we're in Docker or running dev locally
+const isLocalDev = process.env.NODE_ENV === 'development';
+const API_BASE_URL = process.env.API_BASE_URL || (isLocalDev ? 'http://localhost:8911' : 'http://backend:8000');
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (event.url.pathname.startsWith('/api') || event.url.pathname.startsWith('/v1')) {
@@ -23,4 +25,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response(response.body, { status: response.status, headers: response.headers });
 	}
 	return resolve(event);
+};
+
+export const handleFetch: HandleFetch = async ({ event, request, fetch }) => {
+	// Handle server-side fetch during SSR
+	if (request.url.startsWith(event.url.origin + '/v1') || request.url.startsWith(event.url.origin + '/api')) {
+		const newUrl = request.url.replace(event.url.origin, API_BASE_URL);
+		request = new Request(newUrl, request);
+	}
+	
+	return fetch(request);
 };

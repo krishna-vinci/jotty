@@ -38,6 +38,20 @@ async def get_tasks(db: AsyncSession = Depends(get_db)):
 
 @router.post("/tasks", response_model=TaskResponse)
 async def create_task(task: TaskCreate, db: AsyncSession = Depends(get_db)):
+    if task.project_id is None:
+        result = await db.execute(select(Project).where(Project.name == "Inbox"))
+        inbox_project = result.scalars().first()
+        if not inbox_project:
+            inbox_project = Project(
+                name="Inbox", 
+                description="Default project for unassigned tasks", 
+                is_persistent=True
+            )
+            db.add(inbox_project)
+            await db.commit()
+            await db.refresh(inbox_project)
+        task.project_id = inbox_project.id
+
     db_task = Task(**task.model_dump())
     db.add(db_task)
     await db.commit()

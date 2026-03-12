@@ -4,9 +4,10 @@ from contextlib import asynccontextmanager
 import asyncpg
 import os
 import time
+from sqlalchemy.future import select
 
-from backend.db import engine
-from backend.models import Base
+from backend.db import engine, async_session
+from backend.models import Base, Project
 
 # Lifecycle events
 @asynccontextmanager
@@ -17,6 +18,21 @@ async def lifespan(app: FastAPI):
         # Note: In production you should use alembic instead of create_all
         await conn.run_sync(Base.metadata.create_all)
     print("✅ Database tables ensured.")
+
+    # Ensure Inbox project exists
+    async with async_session() as session:
+        result = await session.execute(select(Project).where(Project.name == "Inbox"))
+        inbox_project = result.scalars().first()
+        if not inbox_project:
+            inbox_project = Project(
+                name="Inbox",
+                description="Default project for unassigned tasks",
+                is_persistent=True
+            )
+            session.add(inbox_project)
+            await session.commit()
+            print("✅ Inbox project ensured.")
+
     yield
     # Shutdown
     print("🛑 FastAPI shutting down...")
@@ -30,22 +46,9 @@ app = FastAPI(
 )
 
 # CORS configuration
-def build_allowed_origins() -> list[str]:
-    raw = os.getenv("CORS_ORIGINS")
-    if raw:
-        if raw.strip() == "*":
-            return ["*"]
-        return [origin.strip() for origin in raw.split(",") if origin.strip()]
-
-    return ["*"]
-
-
-origins = build_allowed_origins()
-allow_all_origins = origins == ["*"]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if allow_all_origins else origins,
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -27,16 +27,17 @@ export {};
 
 declare module "$app/types" {
 	export interface AppTypes {
-		RouteId(): "/" | "/overview" | "/projects";
+		RouteId(): "/" | "/overview" | "/projects" | "/projects/[id]";
 		RouteParams(): {
-			
+			"/projects/[id]": { id: string }
 		};
 		LayoutParams(): {
-			"/": Record<string, never>;
+			"/": { id?: string };
 			"/overview": Record<string, never>;
-			"/projects": Record<string, never>
+			"/projects": { id?: string };
+			"/projects/[id]": { id: string }
 		};
-		Pathname(): "/" | "/overview" | "/overview/" | "/projects" | "/projects/";
+		Pathname(): "/" | "/overview" | "/overview/" | "/projects" | "/projects/" | `/projects/${string}` & {} | `/projects/${string}/` & {};
 		ResolvedPathname(): `${"" | `/${string}`}${ReturnType<AppTypes['Pathname']>}`;
 		Asset(): "/robots.txt" | string & {};
 	}

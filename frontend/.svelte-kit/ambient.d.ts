@@ -55,8 +55,8 @@ declare module '$env/static/private' {
 	export const DBUS_SESSION_BUS_ADDRESS: string;
 	export const PYDEVD_DISABLE_FILE_VALIDATION: string;
 	export const BUNDLED_DEBUGPY_PATH: string;
-	export const P9K_TTY: string;
 	export const VSCODE_PYTHON_AUTOACTIVATE_GUARD: string;
+	export const P9K_TTY: string;
 	export const npm_config_engine_strict: string;
 	export const COLORTERM: string;
 	export const COLOR: string;
@@ -77,9 +77,8 @@ declare module '$env/static/private' {
 	export const npm_package_name: string;
 	export const XDG_RUNTIME_DIR: string;
 	export const LANG: string;
-	export const CLINE_ACTIVE: string;
-	export const PYTHONSTARTUP: string;
 	export const VSCODE_DEBUGPY_ADAPTER_ENDPOINTS: string;
+	export const PYTHONSTARTUP: string;
 	export const VSCODE_INJECTION: string;
 	export const LS_COLORS: string;
 	export const TERM_PROGRAM: string;
@@ -103,6 +102,8 @@ declare module '$env/static/private' {
 	export const npm_command: string;
 	export const INIT_CWD: string;
 	export const EDITOR: string;
+	export const NODE_ENV: string;
+	export const PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS: string;
 }
 
 /**
@@ -161,8 +162,8 @@ declare module '$env/dynamic/private' {
 		DBUS_SESSION_BUS_ADDRESS: string;
 		PYDEVD_DISABLE_FILE_VALIDATION: string;
 		BUNDLED_DEBUGPY_PATH: string;
-		P9K_TTY: string;
 		VSCODE_PYTHON_AUTOACTIVATE_GUARD: string;
+		P9K_TTY: string;
 		npm_config_engine_strict: string;
 		COLORTERM: string;
 		COLOR: string;
@@ -183,9 +184,8 @@ declare module '$env/dynamic/private' {
 		npm_package_name: string;
 		XDG_RUNTIME_DIR: string;
 		LANG: string;
-		CLINE_ACTIVE: string;
-		PYTHONSTARTUP: string;
 		VSCODE_DEBUGPY_ADAPTER_ENDPOINTS: string;
+		PYTHONSTARTUP: string;
 		VSCODE_INJECTION: string;
 		LS_COLORS: string;
 		TERM_PROGRAM: string;
@@ -209,6 +209,8 @@ declare module '$env/dynamic/private' {
 		npm_command: string;
 		INIT_CWD: string;
 		EDITOR: string;
+		NODE_ENV: string;
+		PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS: string;
 		[key: `PUBLIC_${string}`]: undefined;
 		[key: `${string}`]: string | undefined;
 	}

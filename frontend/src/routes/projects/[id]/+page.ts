@@ -1,0 +1,29 @@
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ params, fetch, parent }) => {
+	const projectId = params.id;
+	
+	const parentData = await parent();
+	const projects = parentData.projects || [];
+	
+	let project = projects.find((p: any) => p.name.toLowerCase() === projectId.toLowerCase());
+	
+	const tasksRes = await fetch('/v1/tasks');
+	let allTasks = [];
+	if (tasksRes.ok) {
+		allTasks = await tasksRes.json();
+	}
+	
+	let tasks = [];
+	if (project) {
+		tasks = allTasks.filter((t: any) => t.project_id === project.id);
+	} else if (projectId.toLowerCase() === 'inbox') {
+		tasks = allTasks.filter((t: any) => t.project_id === null);
+	}
+
+	return {
+		projectId,
+		project,
+		tasks
+	};
+};
