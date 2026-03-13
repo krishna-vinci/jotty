@@ -9,8 +9,9 @@
 		dueDateStr = null,
 		isRecurring = false,
 		projectColor = "bg-yellow-400",
-		checked = $bindable(false),
-		onCheckedChange = undefined
+		checked = false,
+		onCheckedChange = undefined,
+		onFavorite = undefined,
 	}: {
 		title: string;
 		projectName?: string | null;
@@ -20,52 +21,50 @@
 		projectColor?: string;
 		checked?: boolean;
 		onCheckedChange?: (v: boolean) => void;
+		onFavorite?: (v: boolean) => void;
 	} = $props();
 
 	function toggleFavorite() {
-		isFavorite = !isFavorite;
+		if (onFavorite) onFavorite(!isFavorite);
 	}
 	
 	function handleCheckedChange(v: boolean) {
-		checked = v;
 		if (onCheckedChange) onCheckedChange(v);
 	}
 </script>
 
-<div class="flex items-start justify-between py-3 px-4 hover:bg-muted/30 transition-colors group/row rounded-md gap-3">
-	<div class="flex items-start gap-3 min-w-0 flex-1">
-		<div class="pt-0.5 flex-shrink-0">
-			<Checkbox checked={checked} onCheckedChange={handleCheckedChange} class="h-5 w-5 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground border-muted-foreground/30" />
-		</div>
-		
-		<div class="flex flex-col gap-1 min-w-0 flex-1">
-			<p class="text-foreground text-sm font-medium leading-snug break-words whitespace-normal {checked ? 'line-through text-muted-foreground' : ''}">
-				{title}
-			</p>
-			
-			<div class="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
-				{#if projectName}
-					<span class="flex items-center gap-1.5 bg-muted/50 px-1.5 py-0.5 rounded-sm whitespace-nowrap">
-						<span class="w-2 h-2 rounded-full flex-shrink-0 {projectColor}"></span>
-						<span class="truncate max-w-[120px]">{projectName}</span>
-					</span>
-				{/if}
-				
-				{#if isRecurring}
-					<span class="flex items-center gap-1 bg-muted/30 px-1 py-0.5 rounded-sm" title="Recurring task">
-						<RefreshCw class="h-3 w-3" />
-					</span>
-				{/if}
-				
-				{#if dueDateStr}
-					<span class="flex-shrink-0 text-red-500 font-medium">Due {dueDateStr}</span>
-				{/if}
-			</div>
-		</div>
+<div class="flex items-center gap-3 py-1.5 px-3 hover:bg-muted/30 transition-colors group/row">
+	<Checkbox
+		checked={checked}
+		onCheckedChange={handleCheckedChange}
+		class="h-4 w-4 flex-shrink-0 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground border-muted-foreground/40 rounded-sm"
+	/>
+
+	<div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+		{#if projectName}
+			<span class="flex items-center gap-1 text-xs text-muted-foreground flex-shrink-0 font-medium">
+				<span class="w-2 h-2 rounded-full flex-shrink-0 {projectColor}"></span>
+				<span class="max-w-[80px] truncate">{projectName}</span>
+			</span>
+		{/if}
+
+		<span class="text-foreground text-sm leading-relaxed min-w-0 truncate {checked ? 'line-through text-muted-foreground' : ''}">
+			{title}
+		</span>
+
+		{#if isRecurring}
+			<RefreshCw class="h-3 w-3 text-muted-foreground flex-shrink-0" />
+		{/if}
+
+		{#if dueDateStr}
+			<span class="text-red-500 text-xs flex-shrink-0 font-medium italic">- {dueDateStr}</span>
+		{/if}
 	</div>
 
-	<!-- Favorite icon toggle on the right -->
-	<button onclick={toggleFavorite} class="focus:outline-none {isFavorite ? 'text-orange-400' : 'text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-orange-400'}">
+	<button
+		onclick={toggleFavorite}
+		class="flex-shrink-0 focus:outline-none transition-colors {isFavorite ? 'text-orange-400' : 'text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-orange-400'}"
+	>
 		<Star class="h-4 w-4" fill={isFavorite ? "currentColor" : "none"} />
 	</button>
 </div>

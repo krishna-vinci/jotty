@@ -45,6 +45,7 @@ class TaskUpdate(BaseModel):
     status: Optional[TaskStatus] = None
     project_id: Optional[int] = None
     tags: Optional[List[str]] = None
+    is_favorite: Optional[bool] = None
 
 
 class TextIngestRequest(BaseModel):
@@ -60,9 +61,18 @@ class TextIngestRequest(BaseModel):
 
 class TaskResponse(TaskBase):
     id: int
+    is_favorite: bool = False
     created_at: datetime
     updated_at: datetime
     
+    class Config:
+        from_attributes = True
+
+
+class BackupSnapshotResponse(BaseModel):
+    id: int
+    created_at: datetime
+
     class Config:
         from_attributes = True
 

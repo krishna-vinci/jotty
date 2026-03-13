@@ -4,7 +4,7 @@
 	import { ModeWatcher } from "mode-watcher";
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
-	import { Search, Bell, ChevronDown, Shield } from "lucide-svelte";
+	import { Search, Bell, ChevronDown, Settings } from "lucide-svelte";
 	import AppSidebar from '$lib/components/AppSidebar.svelte';
 	import type { LayoutData } from './$types';
 	import { auth } from '$lib/stores/auth';
@@ -89,8 +89,8 @@
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-48">
-							<DropdownMenu.Item href="/settings/security">
-								<Shield class="mr-2 h-4 w-4" /> Security
+							<DropdownMenu.Item href="/settings">
+								<Settings class="mr-2 h-4 w-4" /> Settings
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator />
 							<DropdownMenu.Item onclick={logout} class="text-destructive focus:text-destructive">Log out</DropdownMenu.Item>

@@ -16,9 +16,12 @@ from backend.services.auth_service import hash_password
 async def lifespan(app: FastAPI):
     # Startup
     print("FastAPI starting...")
-    async with engine.begin() as conn:
-        # Note: Use Alembic for production migrations. create_all is used here for convenience.
-        await conn.run_sync(Base.metadata.create_all)
+    if os.getenv("DEV_CREATE_ALL", "false").lower() == "true":
+        async with engine.begin() as conn:
+            # Note: Use Alembic for production migrations. create_all is used here for convenience.
+            await conn.run_sync(Base.metadata.create_all)
+        print("Database tables ensured.")
+
     print("Database tables ensured.")
 
     async with async_session() as session:
@@ -83,10 +86,12 @@ app.add_middleware(
 from backend.api import router as api_router
 from backend.routers.auth import router as auth_router
 from backend.routers.totp import router as totp_router
+from backend.routers.export import router as export_router
 
 app.include_router(api_router, prefix="/v1")
 app.include_router(auth_router, prefix="/v1")
 app.include_router(totp_router, prefix="/v1")
+app.include_router(export_router, prefix="/v1")
 
 
 # ---------------------------------------------------------------------------

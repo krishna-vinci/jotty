@@ -37,10 +37,14 @@ router = APIRouter()
 
 @router.get("/tasks", response_model=List[TaskResponse])
 async def get_tasks(
+    favorite: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Task))
+    query = select(Task)
+    if favorite:
+        query = query.where(Task.is_favorite == True)
+    result = await db.execute(query)
     return result.scalars().all()
 
 

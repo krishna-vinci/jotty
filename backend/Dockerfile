@@ -39,5 +39,9 @@ ENV PATH=/root/.local/bin:$PATH \
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
 
-# Run the application
-CMD ["python", "backend/main.py"]
+# Copy and set entrypoint script
+COPY entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
+
+# Run the application via entrypoint
+CMD ["/app/entrypoint.sh"]

@@ -63,6 +63,10 @@
 		drafts = [...drafts];
 	}
 
+	function focusOnMount(node: HTMLInputElement) {
+		node.focus();
+	}
+
 	function removeDraft(index: number) {
 		drafts = drafts.filter((_, i) => i !== index);
 	}
@@ -127,7 +131,7 @@
 								onblur={() => stopEdit(i)}
 								onkeydown={(e) => { if (e.key === 'Enter') stopEdit(i); }}
 								class="w-full bg-background border border-input rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
-								autofocus
+								use:focusOnMount
 							/>
 						{:else}
 							<button

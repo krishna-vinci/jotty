@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
-	import { Inbox, CalendarDays, CalendarClock, Hash, Users, List, Plus, Sun, Moon } from 'lucide-svelte';
+	import { Inbox, CalendarDays, CalendarClock, Hash, Users, List, Plus, Sun, Moon, Star } from 'lucide-svelte';
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
 	import { setMode, resetMode } from "mode-watcher";
 	
@@ -54,11 +54,11 @@
 						</Sidebar.MenuButton>
 					</Sidebar.MenuItem>
 					<Sidebar.MenuItem>
-						<Sidebar.MenuButton isActive={($page.url.pathname as string) === '/teams'}>
+						<Sidebar.MenuButton isActive={($page.url.pathname as string) === '/projects/favorites'}>
 							{#snippet child({ props })}
-								<a href="/teams" {...props}>
-									<Users class="h-4 w-4" />
-									<span>Teams</span>
+								<a href="/projects/favorites" {...props}>
+									<Star class="h-4 w-4" />
+									<span>Favorites</span>
 								</a>
 							{/snippet}
 						</Sidebar.MenuButton>
