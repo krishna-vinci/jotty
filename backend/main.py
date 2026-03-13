@@ -4,84 +4,123 @@ from contextlib import asynccontextmanager
 import asyncpg
 import os
 import time
+from sqlalchemy.future import select
 
-# Lifecycle events
+from backend.config import settings
+from backend.db import engine, async_session
+from backend.models import Base, Project, User
+from backend.services.auth_service import hash_password
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    print("🚀 FastAPI starting...")
-    yield
-    # Shutdown
-    print("🛑 FastAPI shutting down...")
+    print("FastAPI starting...")
+    async with engine.begin() as conn:
+        # Note: Use Alembic for production migrations. create_all is used here for convenience.
+        await conn.run_sync(Base.metadata.create_all)
+    print("Database tables ensured.")
 
-# Initialize FastAPI app
+    async with async_session() as session:
+        # Ensure default admin account exists
+        admin_result = await session.execute(
+            select(User).where(User.username == settings.ADMIN_USERNAME)
+        )
+        if not admin_result.scalars().first():
+            admin = User(
+                username=settings.ADMIN_USERNAME,
+                email=settings.ADMIN_EMAIL,
+                password_hash=hash_password(settings.ADMIN_PASSWORD),
+                is_admin=True,
+            )
+            session.add(admin)
+            await session.commit()
+            await session.refresh(admin)
+            print(f"Admin user '{settings.ADMIN_USERNAME}' created.")
+
+        # Ensure Inbox project exists (owned by admin)
+        admin_result = await session.execute(
+            select(User).where(User.username == settings.ADMIN_USERNAME)
+        )
+        admin_user = admin_result.scalars().first()
+
+        result = await session.execute(select(Project).where(Project.name == "Inbox"))
+        inbox_project = result.scalars().first()
+        if not inbox_project:
+            inbox_project = Project(
+                name="Inbox",
+                description="Default project for unassigned tasks",
+                is_persistent=True,
+                owner_id=admin_user.id if admin_user else None,
+            )
+            session.add(inbox_project)
+            await session.commit()
+            print("Inbox project ensured.")
+
+    yield
+    print("FastAPI shutting down...")
+
+
 app = FastAPI(
-    title="FastAPI Backend",
-    description="FastAPI + Svelte + shadcn/ui Backend",
-    version="1.0.0",
-    lifespan=lifespan
+    title="Jotty API",
+    description="FastAPI + SvelteKit + shadcn/ui Backend",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
-# CORS configuration
-def build_allowed_origins() -> list[str]:
-    raw = os.getenv("CORS_ORIGINS")
-    if raw:
-        if raw.strip() == "*":
-            return ["*"]
-        return [origin.strip() for origin in raw.split(",") if origin.strip()]
-
-    return ["*"]
-
-
-origins = build_allowed_origins()
-allow_all_origins = origins == ["*"]
-
+# CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if allow_all_origins else origins,
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Health check endpoint
+# ---------------------------------------------------------------------------
+# Routers
+# ---------------------------------------------------------------------------
+from backend.api import router as api_router
+from backend.routers.auth import router as auth_router
+from backend.routers.totp import router as totp_router
+
+app.include_router(api_router, prefix="/v1")
+app.include_router(auth_router, prefix="/v1")
+app.include_router(totp_router, prefix="/v1")
+
+
+# ---------------------------------------------------------------------------
+# Health / status
+# ---------------------------------------------------------------------------
+
 @app.get("/health")
 async def health_check():
-    return {
-        "status": "ok",
-        "message": "FastAPI backend is running"
-    }
+    return {"status": "ok", "message": "Jotty backend is running"}
 
-# Database health helper
+
 async def check_database_connection() -> dict:
-    database_url = os.getenv("DATABASE_URL", "postgresql://postgres:1122@db:5432/postgres")
+    database_url = os.getenv(
+        "DATABASE_URL", "postgresql://postgres:1122@db:5432/postgres"
+    ).replace("postgresql+asyncpg://", "postgresql://")
     start_time = time.perf_counter()
     try:
         conn = await asyncpg.connect(database_url)
         await conn.execute("SELECT 1;")
         await conn.close()
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        return {
-            "status": "ok",
-            "latency_ms": latency_ms
-        }
-    except Exception as exc:  # pragma: no cover - simple diagnostic path
-        return {
-            "status": "error",
-            "message": str(exc)
-        }
+        return {"status": "ok", "latency_ms": latency_ms}
+    except Exception as exc:
+        return {"status": "error", "message": str(exc)}
 
 
 @app.get("/api/status")
 async def service_status():
     db_status = await check_database_connection()
     overall = "ok" if db_status["status"] == "ok" else "degraded"
-    return {
-        "backend": overall,
-        "database": db_status
-    }
+    return {"backend": overall, "database": db_status}
+
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("BACKEND_PORT", 8000))
+    port = int(os.getenv("PORT", 8000))
     uvicorn.run(app, host="0.0.0.0", port=port)

@@ -1,3 +1,19 @@
 {
-	"/": []
+	"/": [
+		"src/routes/+page.ts",
+		"src/routes/+layout.ts",
+		"src/routes/+layout.ts"
+	],
+	"/overview": [
+		"src/routes/overview/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/projects": [
+		"src/routes/projects/+page.ts",
+		"src/routes/+layout.ts"
+	],
+	"/projects/[id]": [
+		"src/routes/projects/[id]/+page.ts",
+		"src/routes/+layout.ts"
+	]
 }

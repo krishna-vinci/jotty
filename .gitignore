@@ -56,3 +56,6 @@ postgres_data/
 # Logs
 *.log
 logs/
+
+# Study
+/vikunja

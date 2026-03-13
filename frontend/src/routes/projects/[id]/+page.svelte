@@ -1,0 +1,134 @@
+<script lang="ts">
+	import { page } from "$app/stores";
+	import TaskInput from "$lib/components/TaskInput.svelte";
+	import TaskRow from "$lib/components/TaskRow.svelte";
+	import { Button } from "$lib/components/ui/button";
+	import * as Card from "$lib/components/ui/card/index.js";
+	import { Filter, MoreHorizontal } from "lucide-svelte";
+	import type { ParsedTask } from "$lib/quick-add-parser";
+	import type { PageData } from "./$types";
+	import { authInit } from "$lib/auth-fetch";
+
+	let { data }: { data: PageData } = $props();
+
+	let projectId = $derived(data.projectId);
+	let project = $derived(data.project);
+	let projectTasks = $state(data.tasks || []);
+
+	$effect(() => {
+		projectTasks = data.tasks || [];
+	});
+
+	let currentView = $state("List");
+	const views = ["List", "Gantt", "Table", "Kanban"];
+
+	async function handleTaskAdd(task: ParsedTask) {
+		try {
+			const res = await fetch("/v1/tasks", authInit({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					content: task.title,
+					project_id: project ? project.id : null,
+				})
+			}));
+
+			if (res.ok) {
+				const newTask = await res.json();
+				projectTasks = [newTask, ...projectTasks];
+			} else {
+				console.error("Failed to add task", await res.text());
+			}
+		} catch (error) {
+			console.error("Error creating task:", error);
+		}
+	}
+
+	async function handleTaskCheck(task: any, checked: boolean) {
+		const originalStatus = task.status;
+		task.status = checked ? 'completed' : 'pending';
+		projectTasks = [...projectTasks];
+
+		try {
+			const res = await fetch(`/v1/tasks/${task.id}`, authInit({
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: task.status })
+			}));
+			if (!res.ok) {
+				task.status = originalStatus;
+				projectTasks = [...projectTasks];
+			}
+		} catch (e) {
+			task.status = originalStatus;
+			projectTasks = [...projectTasks];
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>{projectId} - Jotty</title>
+</svelte:head>
+
+<div class="space-y-6 flex flex-col items-center">
+	
+	<!-- Add Task Input -->
+	<Card.Root class="w-full border-none shadow-none bg-card/40">
+		<Card.Content class="p-2 pb-2">
+			<TaskInput onAdd={handleTaskAdd} />
+		</Card.Content>
+	</Card.Root>
+
+	<!-- Title Header -->
+	<div class="flex items-center justify-center gap-2 mb-4">
+		<h1 class="text-3xl font-semibold text-foreground tracking-tight">{projectId}</h1>
+		<button class="text-muted-foreground hover:text-foreground">
+			<MoreHorizontal class="h-6 w-6" />
+		</button>
+	</div>
+
+	<!-- Top Toolbar -->
+	<div class="w-full flex items-center justify-between bg-card p-1 rounded-md mb-2">
+		<!-- View Toggles -->
+		<div class="flex items-center gap-1">
+			{#each views as view}
+				<button 
+					onclick={() => currentView = view}
+					class="px-4 py-1.5 text-sm rounded-md transition-colors {currentView === view ? 'bg-blue-600 text-white font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}"
+				>
+					{view}
+				</button>
+			{/each}
+		</div>
+
+		<!-- Filters -->
+		<Button variant="outline" class="gap-2 border-border">
+			<Filter class="h-4 w-4" /> FILTERS
+		</Button>
+	</div>
+
+	<!-- Main Task Area -->
+	<Card.Root class="w-full min-h-[300px] overflow-hidden border-none shadow-none bg-card/40">
+		<Card.Content class="p-2 pb-2">
+			<div class="flex flex-col gap-0.5">
+				{#each projectTasks as task}
+					<TaskRow
+						title={task.content}
+						projectName={null}
+						isFavorite={false}
+						dueDateStr={null}
+						isRecurring={false}
+						checked={task.status === 'completed'}
+						onCheckedChange={(v) => handleTaskCheck(task, v)}
+					/>
+				{/each}
+				
+				{#if projectTasks.length === 0}
+					<div class="py-10 text-center text-muted-foreground">
+						No tasks yet in {projectId}!
+					</div>
+				{/if}
+			</div>
+		</Card.Content>
+	</Card.Root>
+</div>

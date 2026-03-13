@@ -45,3 +45,6 @@ This file contains technical context and strict operational rules for AI agents 
 ## 6. Database
 - **Connection**: The application connects to the `db` service.
 - **Credentials**: Defined in `.env` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`).
+
+
+## never use emojis in code comments, maintain clean strucutre.
