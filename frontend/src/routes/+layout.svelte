@@ -89,7 +89,7 @@
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end" class="w-48">
-							<DropdownMenu.Item href="/settings">
+							<DropdownMenu.Item onclick={() => goto('/settings')}>
 								<Settings class="mr-2 h-4 w-4" /> Settings
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator />

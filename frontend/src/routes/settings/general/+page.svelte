@@ -25,8 +25,9 @@
 
 		<div class="grid gap-4">
 			<div class="grid grid-cols-[140px_1fr] items-center gap-4">
-				<label class="text-sm font-medium text-muted-foreground">Username</label>
+				<label for="username" class="text-sm font-medium text-muted-foreground">Username</label>
 				<input
+					id="username"
 					type="text"
 					value={user?.username ?? ''}
 					disabled
@@ -34,8 +35,9 @@
 				/>
 			</div>
 			<div class="grid grid-cols-[140px_1fr] items-center gap-4">
-				<label class="text-sm font-medium text-muted-foreground">Email</label>
+				<label for="email" class="text-sm font-medium text-muted-foreground">Email</label>
 				<input
+					id="email"
 					type="email"
 					value={user?.email ?? ''}
 					disabled

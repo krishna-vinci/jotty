@@ -14,14 +14,17 @@ class ProjectBase(BaseModel):
     description: Optional[str] = None
     prompt: Optional[str] = None
     is_persistent: bool = False
+    is_favorite: bool = False
 
 class ProjectCreate(ProjectBase):
     pass
 
 class ProjectUpdate(BaseModel):
+    name: Optional[str] = None
     description: Optional[str] = None
     prompt: Optional[str] = None
     is_persistent: Optional[bool] = None
+    is_favorite: Optional[bool] = None
 
 class ProjectResponse(ProjectBase):
     id: int
@@ -31,11 +34,71 @@ class ProjectResponse(ProjectBase):
         from_attributes = True
 
 # --- Task Schemas ---
+# --- Task Add-ons Schemas ---
+
+class LabelBase(BaseModel):
+    title: str
+    description: Optional[str] = None
+    hex_color: Optional[str] = None
+
+class LabelCreate(LabelBase):
+    pass
+
+class LabelUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    hex_color: Optional[str] = None
+
+class LabelResponse(LabelBase):
+    id: int
+    owner_id: int
+    created_at: datetime
+    updated_at: datetime
+    
+    class Config:
+        from_attributes = True
+
+class TaskAssigneeCreate(BaseModel):
+    user_id: int
+
+class TaskAssigneeResponse(BaseModel):
+    task_id: int
+    user_id: int
+    
+    class Config:
+        from_attributes = True
+
+class TaskReminderBase(BaseModel):
+    reminder: datetime
+    relative_period: Optional[int] = None
+    relative_to: Optional[str] = None
+
+class TaskReminderCreate(TaskReminderBase):
+    pass
+
+class TaskReminderUpdate(BaseModel):
+    reminder: Optional[datetime] = None
+    relative_period: Optional[int] = None
+    relative_to: Optional[str] = None
+
+class TaskReminderResponse(TaskReminderBase):
+    id: int
+    task_id: int
+    
+    class Config:
+        from_attributes = True
+
+# --- Task Schemas ---
+
 class TaskBase(BaseModel):
     content: str
     status: TaskStatus = TaskStatus.PENDING
     project_id: Optional[int] = None
     tags: List[str] = Field(default_factory=list)
+    priority: Optional[int] = None
+    due_date: Optional[datetime] = None
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
 
 class TaskCreate(TaskBase):
     pass
@@ -46,6 +109,10 @@ class TaskUpdate(BaseModel):
     project_id: Optional[int] = None
     tags: Optional[List[str]] = None
     is_favorite: Optional[bool] = None
+    priority: Optional[int] = None
+    due_date: Optional[datetime] = None
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
 
 
 class TextIngestRequest(BaseModel):
@@ -64,6 +131,9 @@ class TaskResponse(TaskBase):
     is_favorite: bool = False
     created_at: datetime
     updated_at: datetime
+    labels: List[LabelResponse] = Field(default_factory=list)
+    assignees: List[TaskAssigneeResponse] = Field(default_factory=list)
+    reminders: List[TaskReminderResponse] = Field(default_factory=list)
     
     class Config:
         from_attributes = True

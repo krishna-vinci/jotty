@@ -49,6 +49,7 @@
 	},
 	"dependencies": {
 		"chrono-node": "^2.9.0",
+		"date-fns": "^4.1.0",
 		"lucide-svelte": "^0.577.0"
 	}
 }

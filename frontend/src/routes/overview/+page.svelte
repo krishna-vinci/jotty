@@ -5,13 +5,44 @@
 	import { Star, Check } from "lucide-svelte";
 	import type { ParsedTask } from "$lib/quick-add-parser";
 	import type { PageData } from "./$types";
+	import TaskDetails from "$lib/components/TaskDetails/TaskDetails.svelte";
+	import * as Dialog from "$lib/components/ui/dialog/index.js";
 	import { authInit } from "$lib/auth-fetch";
 
 	let { data }: { data: PageData } = $props();
 
-	let projects = $derived(data.projects || []);
-	let tasks = $state(data.tasks || []);
+	let projects = $state<any[]>(data.projects || []);
+	
+	$effect(() => {
+		projects = data.projects || [];
+	});
+	let tasks = $state<any[]>(data.tasks || []);
 	let hoveredTaskId = $state<number | null>(null);
+
+	let selectedTask = $state<any>(null);
+	let isTaskDetailsOpen = $state(false);
+	let allLabels = $state<any[]>([]);
+	let allUsers = $state<any[]>([]);
+
+	// Function to fetch labels and users for the task details
+	async function loadMetadata() {
+		try {
+			const [labelsRes, usersRes] = await Promise.all([
+				fetch("/v1/labels", authInit()),
+				fetch("/v1/users", authInit())
+			]);
+			if (labelsRes.ok) allLabels = await labelsRes.json();
+			if (usersRes.ok) allUsers = await usersRes.json();
+		} catch (e) {
+			console.error("Failed to load metadata", e);
+		}
+	}
+
+	$effect(() => {
+		if (isTaskDetailsOpen && allLabels.length === 0) {
+			loadMetadata();
+		}
+	});
 
 	$effect(() => {
 		tasks = data.tasks || [];
@@ -92,6 +123,238 @@
 			body: JSON.stringify({ is_favorite: fav })
 		}));
 	}
+
+	async function handleTaskUpdate(updatedTask: any) {
+		// Only send editable task fields for the main task update
+		const { id, content, status, project_id, tags, is_favorite, priority, due_date, start_date, end_date, description } = updatedTask;
+		const payload = { content, status, project_id, tags, is_favorite, priority, due_date, start_date, end_date, description };
+		
+		try {
+			const res = await fetch(`/v1/tasks/${id}`, authInit({
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload)
+			}));
+			if (res.ok) {
+				const savedTask = await res.json();
+				// Keep existing nested objects since backend PATCH might not return them
+				savedTask.labels = updatedTask.labels;
+				savedTask.assignees = updatedTask.assignees;
+				savedTask.reminders = updatedTask.reminders;
+				
+				// Update in list
+				const idx = tasks.findIndex((t: any) => t.id === savedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = savedTask;
+					tasks = [...tasks];
+				}
+				// Update selected task if open
+				if (selectedTask && selectedTask.id === savedTask.id) {
+					selectedTask = savedTask;
+				}
+			}
+		} catch (e) {
+			console.error("Error updating task", e);
+		}
+	}
+
+	async function handleAddLabel(e: CustomEvent) {
+		const { labelId } = e.detail;
+		if (!selectedTask) return;
+		try {
+			const res = await fetch(`/v1/tasks/${selectedTask.id}/labels?label_id=${labelId}`, authInit({ 
+				method: "POST" 
+			}));
+			if (res.ok) {
+				const updatedTask = await res.json();
+				selectedTask = { ...selectedTask, labels: updatedTask.labels };
+				const idx = tasks.findIndex((t: any) => t.id === selectedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = selectedTask;
+					tasks = [...tasks];
+				}
+			}
+		} catch (e) {
+			console.error("Error adding label", e);
+		}
+	}
+
+	async function handleRemoveLabel(e: CustomEvent) {
+		const { labelId } = e.detail;
+		if (!selectedTask) return;
+		try {
+			const res = await fetch(`/v1/tasks/${selectedTask.id}/labels/${labelId}`, authInit({ method: "DELETE" }));
+			if (res.ok) {
+				selectedTask = { 
+					...selectedTask, 
+					labels: selectedTask.labels.filter((l: any) => l.id !== labelId) 
+				};
+				const idx = tasks.findIndex((t: any) => t.id === selectedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = selectedTask;
+					tasks = [...tasks];
+				}
+			}
+		} catch (e) {
+			console.error("Error removing label", e);
+		}
+	}
+
+	async function handleAddAssignee(e: CustomEvent) {
+		const { userId } = e.detail;
+		if (!selectedTask) return;
+		try {
+			const res = await fetch(`/v1/tasks/${selectedTask.id}/assignees`, authInit({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ user_id: userId })
+			}));
+			if (res.ok) {
+				const newAssignee = await res.json();
+				selectedTask = { 
+					...selectedTask, 
+					assignees: [...(selectedTask.assignees || []), newAssignee] 
+				};
+				const idx = tasks.findIndex((t: any) => t.id === selectedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = selectedTask;
+					tasks = [...tasks];
+				}
+			}
+		} catch (e) {
+			console.error("Error adding assignee", e);
+		}
+	}
+
+	async function handleRemoveAssignee(e: CustomEvent) {
+		const { userId } = e.detail;
+		if (!selectedTask) return;
+		try {
+			const res = await fetch(`/v1/tasks/${selectedTask.id}/assignees/${userId}`, authInit({ method: "DELETE" }));
+			if (res.ok) {
+				selectedTask = { 
+					...selectedTask, 
+					assignees: selectedTask.assignees.filter((a: any) => a.user_id !== userId) 
+				};
+				const idx = tasks.findIndex((t: any) => t.id === selectedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = selectedTask;
+					tasks = [...tasks];
+				}
+			}
+		} catch (e) {
+			console.error("Error removing assignee", e);
+		}
+	}
+
+	async function handleAddReminder(e: CustomEvent) {
+		const { reminder } = e.detail;
+		if (!selectedTask) return;
+		try {
+			const res = await fetch(`/v1/tasks/${selectedTask.id}/reminders`, authInit({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ reminder })
+			}));
+			if (res.ok) {
+				const newReminder = await res.json();
+				selectedTask = { 
+					...selectedTask, 
+					reminders: [...(selectedTask.reminders || []), newReminder] 
+				};
+				const idx = tasks.findIndex((t: any) => t.id === selectedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = selectedTask;
+					tasks = [...tasks];
+				}
+			}
+		} catch (e) {
+			console.error("Error adding reminder", e);
+		}
+	}
+
+	async function handleRemoveReminder(e: CustomEvent) {
+		const { reminderId } = e.detail;
+		if (!selectedTask) return;
+		try {
+			const res = await fetch(`/v1/reminders/${reminderId}`, authInit({ method: "DELETE" }));
+			if (res.ok) {
+				selectedTask = { 
+					...selectedTask, 
+					reminders: selectedTask.reminders.filter((r: any) => r.id !== reminderId) 
+				};
+				const idx = tasks.findIndex((t: any) => t.id === selectedTask.id);
+				if (idx !== -1) {
+					tasks[idx] = selectedTask;
+					tasks = [...tasks];
+				}
+			}
+		} catch (e) {
+			console.error("Error removing reminder", e);
+		}
+	}
+
+	async function handleTaskDelete(taskId: number) {
+		try {
+			const res = await fetch(`/v1/tasks/${taskId}`, authInit({ method: "DELETE" }));
+			if (res.ok) {
+				tasks = tasks.filter((t: any) => t.id !== taskId);
+			}
+		} catch (e) {
+			console.error("Error deleting task", e);
+		}
+	}
+
+	async function handleProjectFavorite(projectId: number, fav: boolean) {
+		projects = projects.map((p: any) =>
+			p.id === projectId ? { ...p, is_favorite: fav } : p
+		);
+		await fetch(`/v1/projects/${projectId}`, authInit({
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ is_favorite: fav })
+		}));
+	}
+
+	function openTaskDetails(task: any) {
+		selectedTask = task;
+		isTaskDetailsOpen = true;
+	}
+
+	function handleTaskRowClick(event: MouseEvent, task: any) {
+		const target = event.target as HTMLElement;
+		if (target.closest('button, [role="checkbox"], a, input, label')) {
+			return;
+		}
+		openTaskDetails(task);
+	}
+
+	function handleTaskRowKeydown(event: KeyboardEvent, task: any) {
+		if (event.key !== 'Enter') return;
+		openTaskDetails(task);
+	}
+
+	function handleTaskToggleClick(event: MouseEvent, taskId: number, checked: boolean) {
+		event.stopPropagation();
+		handleTaskCheck(taskId, checked);
+	}
+
+	function handleTaskFavoriteClick(event: MouseEvent, taskId: number, fav: boolean) {
+		event.stopPropagation();
+		handleFavorite(taskId, fav);
+	}
+
+	function stopKeyPropagation(event: KeyboardEvent) {
+		event.stopPropagation();
+	}
+
+	// Sort projects so favorites are on top
+	let sortedProjects = $derived([...projects].sort((a: any, b: any) => {
+		if (a.is_favorite && !b.is_favorite) return -1;
+		if (!a.is_favorite && b.is_favorite) return 1;
+		// Maintain a stable secondary sort (e.g. by id or created_at)
+		return b.id - a.id; 
+	}));
 </script>
 
 <svelte:head>
@@ -106,9 +369,34 @@
 		</Card.Content>
 	</Card.Root>
 
+<Dialog.Root bind:open={isTaskDetailsOpen}>
+	<Dialog.Content class="w-full max-w-[600px] p-0 border border-border shadow-lg overflow-hidden bg-card sm:rounded-xl">
+		<Dialog.Title class="sr-only">Task Details</Dialog.Title>
+		{#if selectedTask}
+			<TaskDetails
+				task={selectedTask}
+				{allLabels}
+				{allUsers}
+				on:update={(e: any) => handleTaskUpdate(e.detail)}
+				on:addLabel={handleAddLabel}
+				on:removeLabel={handleRemoveLabel}
+				on:addAssignee={handleAddAssignee}
+				on:removeAssignee={handleRemoveAssignee}
+				on:addReminder={handleAddReminder}
+				on:removeReminder={handleRemoveReminder}
+				on:close={() => isTaskDetailsOpen = false}
+				on:delete={() => {
+					handleTaskDelete(selectedTask.id);
+					isTaskDetailsOpen = false;
+				}}
+			/>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
 	<!-- Current Tasks -->
 	<section>
-		<Card.Root class="w-full border-none shadow-sm dark:shadow-[0_2px_8px_rgba(0,0,0,0.2)] bg-card/60">
+		<Card.Root class="w-full border-none shadow-sm dark:shadow-[0_2px_8px_rgba(0,0,0,0.2)] bg-card">
 			<Card.Content class="p-5 pb-4">
 				<h2 class="text-[15px] font-semibold text-card-foreground mb-3 ml-1">
 					Current Tasks
@@ -126,13 +414,22 @@
 						<li
 							onmouseenter={() => hoveredTaskId = task.id}
 							onmouseleave={() => hoveredTaskId = null}
-							class="group flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-all duration-150 cursor-default
+							class="group flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-all duration-150 cursor-pointer
 								{isCompleted ? 'opacity-50' : 'opacity-100'}
 								{isHovered ? 'bg-accent/80 shadow-[0_1px_8px_rgba(0,0,0,0.08)] z-10' : 'bg-transparent shadow-none z-0'} relative"
 						>
+							<div
+								onclick={(e) => handleTaskRowClick(e, task)}
+								onkeydown={(e) => handleTaskRowKeydown(e, task)}
+								tabindex="0"
+								role="button"
+								class="flex w-full items-center gap-3"
+							>
 							<!-- Checkbox (Using pure tailwind classes to avoid inline style variable issues) -->
 							<button
-								onclick={() => handleTaskCheck(task.id, !isCompleted)}
+								type="button"
+								onclick={(e) => handleTaskToggleClick(e, task.id, !isCompleted)}
+								onkeydown={stopKeyPropagation}
 								aria-label="Toggle task"
 								class="shrink-0 flex items-center justify-center w-4 h-4 rounded-[4px] border-[1.5px] transition-all duration-150
 									{isCompleted 
@@ -160,13 +457,16 @@
 
 							<!-- Star -->
 							<button
-								onclick={() => handleFavorite(task.id, !isStarred)}
+								type="button"
+								onclick={(e) => handleTaskFavoriteClick(e, task.id, !isStarred)}
+								onkeydown={stopKeyPropagation}
 								aria-label="Toggle star"
 								class="shrink-0 flex items-center p-0.5 border-none bg-transparent cursor-pointer transition-all duration-150
 									{isStarred ? 'text-amber-500 opacity-100' : 'text-muted-foreground/60 opacity-0 group-hover:opacity-100'}"
 							>
 								<Star size={14} fill={isStarred ? "currentColor" : "none"} strokeWidth={1.8} />
 							</button>
+							</div>
 						</li>
 					{/each}
 
@@ -180,28 +480,21 @@
 		</Card.Root>
 	</section>
 
-	<!-- Last Viewed Projects -->
-	<section>
-		<h2 class="text-base font-semibold mb-3 text-foreground tracking-wide">Last viewed</h2>
-		<div class="grid grid-cols-2 gap-4">
-			<ProjectCard name="Inbox" isFavorite={true} isActive={false} />
-			{#if projects.length > 0}
-				<ProjectCard name={projects[0].name} isFavorite={false} isActive={false} />
-			{:else}
-				<Card.Root class="h-32 flex items-end p-4">
-					<p class="text-muted-foreground text-sm">No projects yet</p>
-				</Card.Root>
-			{/if}
-		</div>
-	</section>
-
-	<!-- All Projects -->
+	<!-- Projects Grid -->
 	<section>
 		<h2 class="text-base font-semibold mb-3 text-foreground tracking-wide">Projects</h2>
 		<div class="grid grid-cols-2 gap-4">
-			{#each projects.slice(0, 4) as project}
-				<ProjectCard name={project.name} isFavorite={false} isActive={false} />
+			<!-- Show up to 4 projects, prioritizing favorites via sortedProjects -->
+			{#each sortedProjects.slice(0, 4) as project (project.id)}
+				<ProjectCard 
+					id={project.id}
+					name={project.name} 
+					isFavorite={project.is_favorite ?? false} 
+					isActive={false} 
+					onToggleFavorite={handleProjectFavorite}
+				/>
 			{/each}
+			
 			{#if projects.length === 0}
 				<Card.Root class="h-32 col-span-2 flex items-center justify-center">
 					<p class="text-muted-foreground text-sm">Create a project to get started</p>

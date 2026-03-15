@@ -7,7 +7,7 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
 	const parentData = await parent();
 	const projects = parentData.projects || [];
 
-	let project = projects.find((p: any) => p.name.toLowerCase() === projectId.toLowerCase());
+	let project: any = projects.find((p: any) => p.name.toLowerCase() === projectId.toLowerCase());
 
 	const tasksRes = await fetch('/v1/tasks', authHeaders());
 	let allTasks = [];

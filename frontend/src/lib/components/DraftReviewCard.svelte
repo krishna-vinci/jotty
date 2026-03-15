@@ -82,6 +82,7 @@
 				assignees: [],
 				dueDate: null,
 				repeatRule: null,
+				recurring: null
 			}));
 		onConfirm(selected);
 	}
@@ -91,7 +92,7 @@
 
 <Card.Root class="w-full mt-4 border-primary/20 shadow-sm bg-card/80 backdrop-blur-sm">
 	<Card.Header class="pb-3">
-		<Card.Title tag="h3" class="text-lg flex items-center gap-2">
+		<Card.Title class="text-lg flex items-center gap-2">
 			<span class="bg-primary/10 text-primary p-1 rounded">
 				<CheckCheck class="h-4 w-4" />
 			</span>

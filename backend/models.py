@@ -71,6 +71,7 @@ class Project(Base):
     description   = Column(String, nullable=True)
     prompt        = Column(Text, nullable=True)
     is_persistent = Column(Boolean, default=False)
+    is_favorite   = Column(Boolean, default=False, nullable=False)
     owner_id      = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at    = Column(DateTime, default=datetime.utcnow)
 
@@ -90,10 +91,67 @@ class Task(Base):
     owner_id    = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     tags        = Column(JSON, default=list)
     is_favorite = Column(Boolean, default=False, nullable=False)
+    priority    = Column(Integer, nullable=True)
+    due_date    = Column(DateTime, nullable=True)
+    start_date  = Column(DateTime, nullable=True)
+    end_date    = Column(DateTime, nullable=True)
     created_at  = Column(DateTime, default=datetime.utcnow)
     updated_at  = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    project = relationship("Project", back_populates="tasks")
+    project   = relationship("Project", back_populates="tasks")
+    labels    = relationship("TaskLabel", back_populates="task", cascade="all, delete-orphan")
+    assignees = relationship("TaskAssignee", back_populates="task", cascade="all, delete-orphan")
+    reminders = relationship("TaskReminder", back_populates="task", cascade="all, delete-orphan")
+
+
+# ---------------------------------------------------------------------------
+# Task Add-ons (Labels, Assignees, Reminders)
+# ---------------------------------------------------------------------------
+
+class Label(Base):
+    __tablename__ = "labels"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    title       = Column(String(250), index=True, nullable=False)
+    description = Column(String, nullable=True)
+    hex_color   = Column(String(7), nullable=True)
+    owner_id    = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at  = Column(DateTime, default=datetime.utcnow)
+    updated_at  = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    tasks = relationship("TaskLabel", back_populates="label", cascade="all, delete-orphan")
+
+
+class TaskLabel(Base):
+    __tablename__ = "task_labels"
+
+    task_id  = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    label_id = Column(Integer, ForeignKey("labels.id", ondelete="CASCADE"), primary_key=True)
+
+    task  = relationship("Task", back_populates="labels")
+    label = relationship("Label", back_populates="tasks")
+
+
+class TaskAssignee(Base):
+    __tablename__ = "task_assignees"
+
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+    task = relationship("Task", back_populates="assignees")
+    user = relationship("User")
+
+
+class TaskReminder(Base):
+    __tablename__ = "task_reminders"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    task_id        = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    reminder       = Column(DateTime, nullable=False)
+    relative_period = Column(Integer, nullable=True)
+    relative_to    = Column(String, nullable=True)
+
+    task = relationship("Task", back_populates="reminders")
 
 
 # ---------------------------------------------------------------------------

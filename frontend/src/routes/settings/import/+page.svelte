@@ -44,7 +44,7 @@
 		<section class="rounded-xl border border-border p-6 space-y-6">
 			<!-- Format picker -->
 			<div class="space-y-2">
-				<label class="text-sm font-medium">Source Format</label>
+				<span class="text-sm font-medium">Source Format</span>
 				<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
 					{#each formats as f}
 						<button

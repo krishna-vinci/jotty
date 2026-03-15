@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { User, Lock, Shield, Download, Upload } from 'lucide-svelte';
+	import type { ComponentType } from 'svelte';
 
-	const navItems = [
+	const navItems: { href: string; label: string; icon: ComponentType }[] = [
 		{ href: '/settings/general',  label: 'General',              icon: User },
 		{ href: '/settings/security', label: 'Update Password',      icon: Lock },
 		{ href: '/settings/security', label: 'Two-Factor Auth',      icon: Shield },
@@ -31,6 +32,7 @@
 								? 'bg-primary/15 text-primary font-medium border-l-2 border-primary md:rounded-l-none'
 								: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
 					>
+						<!-- svelte-ignore svelte_component_deprecated -->
 						<svelte:component this={item.icon} class="h-4 w-4 flex-shrink-0" />
 						{item.label}
 					</a>

@@ -4,7 +4,8 @@ from sqlalchemy.future import select
 from typing import List
 
 from backend.db import get_db
-from backend.models import Task, Project, Team, TeamMember, ProjectUserShare, ProjectTeamShare, User
+from sqlalchemy.orm import selectinload
+from backend.models import Task, Project, Team, TeamMember, ProjectUserShare, ProjectTeamShare, User, Label, TaskLabel, TaskAssignee, TaskReminder
 from backend.schemas import (
     TaskCreate,
     TaskResponse,
@@ -24,6 +25,14 @@ from backend.schemas import (
     ProjectTeamShareCreate,
     ProjectTeamShareResponse,
     ProjectSharesResponse,
+    LabelCreate,
+    LabelResponse,
+    LabelUpdate,
+    TaskAssigneeCreate,
+    TaskAssigneeResponse,
+    TaskReminderCreate,
+    TaskReminderResponse,
+    TaskReminderUpdate,
 )
 from backend.services.ai_service import parse_brain_dump, transcribe_audio
 from backend.services.auth_service import get_current_user
@@ -41,11 +50,22 @@ async def get_tasks(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = select(Task)
+    query = select(Task).options(
+        selectinload(Task.labels).selectinload(TaskLabel.label),
+        selectinload(Task.assignees),
+        selectinload(Task.reminders)
+    )
     if favorite:
         query = query.where(Task.is_favorite == True)
     result = await db.execute(query)
-    return result.scalars().all()
+    
+    tasks = []
+    for t in result.scalars().all():
+        task_dict = t.__dict__.copy()
+        task_dict["labels"] = [tl.label for tl in t.labels if tl.label]
+        tasks.append(task_dict)
+    
+    return tasks
 
 
 @router.post("/tasks", response_model=TaskResponse)
@@ -109,6 +129,191 @@ async def delete_task(
         raise HTTPException(status_code=404, detail="Task not found")
 
     await db.delete(db_task)
+    await db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Task Labels, Assignees, Reminders
+# ---------------------------------------------------------------------------
+
+@router.get("/labels", response_model=List[LabelResponse])
+async def get_labels(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(Label))
+    return result.scalars().all()
+
+@router.post("/labels", response_model=LabelResponse)
+async def create_label(
+    label: LabelCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    db_label = Label(**label.model_dump(), owner_id=current_user.id)
+    db.add(db_label)
+    await db.commit()
+    await db.refresh(db_label)
+    return db_label
+
+@router.post("/tasks/{task_id}/labels", response_model=TaskResponse)
+async def add_task_label(
+    task_id: int,
+    label_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task_result = await db.execute(select(Task).where(Task.id == task_id))
+    db_task = task_result.scalars().first()
+    if not db_task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    label_result = await db.execute(select(Label).where(Label.id == label_id))
+    db_label = label_result.scalars().first()
+    if not db_label:
+        raise HTTPException(status_code=404, detail="Label not found")
+
+    existing = await db.execute(
+        select(TaskLabel).where(TaskLabel.task_id == task_id, TaskLabel.label_id == label_id)
+    )
+    if not existing.scalars().first():
+        task_label = TaskLabel(task_id=task_id, label_id=label_id)
+        db.add(task_label)
+        await db.commit()
+
+    # Re-fetch task with relationships
+    query = select(Task).options(
+        selectinload(Task.labels).selectinload(TaskLabel.label),
+        selectinload(Task.assignees),
+        selectinload(Task.reminders)
+    ).where(Task.id == task_id)
+    result = await db.execute(query)
+    t = result.scalars().first()
+    task_dict = t.__dict__.copy()
+    task_dict["labels"] = [tl.label for tl in t.labels if tl.label]
+    return task_dict
+
+@router.delete("/tasks/{task_id}/labels/{label_id}")
+async def remove_task_label(
+    task_id: int,
+    label_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(TaskLabel).where(TaskLabel.task_id == task_id, TaskLabel.label_id == label_id)
+    )
+    db_task_label = result.scalars().first()
+    if not db_task_label:
+        raise HTTPException(status_code=404, detail="Task label not found")
+    
+    await db.delete(db_task_label)
+    await db.commit()
+    return {"ok": True}
+
+@router.post("/tasks/{task_id}/assignees", response_model=TaskAssigneeResponse)
+async def add_task_assignee(
+    task_id: int,
+    payload: TaskAssigneeCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task_result = await db.execute(select(Task).where(Task.id == task_id))
+    if not task_result.scalars().first():
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    user_result = await db.execute(select(User).where(User.id == payload.user_id))
+    if not user_result.scalars().first():
+        raise HTTPException(status_code=404, detail="User not found")
+
+    existing = await db.execute(
+        select(TaskAssignee).where(TaskAssignee.task_id == task_id, TaskAssignee.user_id == payload.user_id)
+    )
+    if existing.scalars().first():
+        raise HTTPException(status_code=409, detail="User already assigned")
+
+    db_assignee = TaskAssignee(task_id=task_id, user_id=payload.user_id)
+    db.add(db_assignee)
+    await db.commit()
+    return db_assignee
+
+@router.delete("/tasks/{task_id}/assignees/{user_id}")
+async def remove_task_assignee(
+    task_id: int,
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(TaskAssignee).where(TaskAssignee.task_id == task_id, TaskAssignee.user_id == user_id)
+    )
+    db_assignee = result.scalars().first()
+    if not db_assignee:
+        raise HTTPException(status_code=404, detail="Task assignee not found")
+
+    await db.delete(db_assignee)
+    await db.commit()
+    return {"ok": True}
+
+@router.post("/tasks/{task_id}/reminders", response_model=TaskReminderResponse)
+async def create_task_reminder(
+    task_id: int,
+    payload: TaskReminderCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task_result = await db.execute(select(Task).where(Task.id == task_id))
+    if not task_result.scalars().first():
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    db_reminder = TaskReminder(task_id=task_id, **payload.model_dump())
+    db.add(db_reminder)
+    await db.commit()
+    await db.refresh(db_reminder)
+    return db_reminder
+
+@router.get("/tasks/{task_id}/reminders", response_model=List[TaskReminderResponse])
+async def get_task_reminders(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(TaskReminder).where(TaskReminder.task_id == task_id))
+    return result.scalars().all()
+
+@router.put("/reminders/{reminder_id}", response_model=TaskReminderResponse)
+async def update_task_reminder(
+    reminder_id: int,
+    payload: TaskReminderUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(TaskReminder).where(TaskReminder.id == reminder_id))
+    db_reminder = result.scalars().first()
+    if not db_reminder:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(db_reminder, key, value)
+
+    await db.commit()
+    await db.refresh(db_reminder)
+    return db_reminder
+
+@router.delete("/reminders/{reminder_id}")
+async def delete_task_reminder(
+    reminder_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(select(TaskReminder).where(TaskReminder.id == reminder_id))
+    db_reminder = result.scalars().first()
+    if not db_reminder:
+        raise HTTPException(status_code=404, detail="Reminder not found")
+
+    await db.delete(db_reminder)
     await db.commit()
     return {"ok": True}
 
