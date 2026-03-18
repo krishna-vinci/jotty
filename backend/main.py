@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+import asyncio
 import asyncpg
 import os
 import time
@@ -10,10 +11,12 @@ from backend.config import settings
 from backend.db import engine, async_session
 from backend.models import Base, Project, User
 from backend.services.auth_service import hash_password, verify_password
+from backend.services.notification_service import notification_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    worker_task = None
     # Startup
     print("FastAPI starting...")
     if os.getenv("DEV_CREATE_ALL", "false").lower() == "true":
@@ -85,7 +88,17 @@ async def lifespan(app: FastAPI):
             await session.commit()
             print("Inbox project ensured.")
 
+    if settings.TELEGRAM_BOT_TOKEN:
+        worker_task = asyncio.create_task(notification_worker(async_session))
+
     yield
+
+    if worker_task:
+        worker_task.cancel()
+        try:
+            await worker_task
+        except asyncio.CancelledError:
+            pass
     print("FastAPI shutting down...")
 
 
@@ -110,11 +123,15 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 from backend.api import router as api_router
 from backend.routers.auth import router as auth_router
+from backend.routers.notifications import router as notifications_router
+from backend.routers.notifications import webhook_router as notifications_webhook_router
 from backend.routers.totp import router as totp_router
 from backend.routers.export import router as export_router
 
 app.include_router(api_router, prefix="/v1")
 app.include_router(auth_router, prefix="/v1")
+app.include_router(notifications_router, prefix="/v1")
+app.include_router(notifications_webhook_router, prefix="/v1")
 app.include_router(totp_router, prefix="/v1")
 app.include_router(export_router, prefix="/v1")
 

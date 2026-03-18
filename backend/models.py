@@ -32,6 +32,15 @@ class User(Base):
     status = Column(SmallInteger, default=0, nullable=False)
     is_admin = Column(Boolean, default=False, nullable=False)
     timezone = Column(String(64), default="UTC", nullable=False)
+    telegram_chat_id = Column(String(64), nullable=True, unique=True, index=True)
+    telegram_username = Column(String(250), nullable=True)
+    telegram_linked_at = Column(DateTime, nullable=True)
+    telegram_notifications_enabled = Column(Boolean, default=True, nullable=False)
+    telegram_reminder_notifications = Column(Boolean, default=True, nullable=False)
+    telegram_subscription_notifications = Column(Boolean, default=True, nullable=False)
+    telegram_daily_digest = Column(Boolean, default=False, nullable=False)
+    telegram_quiet_hours_start = Column(String(5), nullable=True)
+    telegram_quiet_hours_end = Column(String(5), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -233,6 +242,85 @@ class TaskSubscription(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     task = relationship("Task", back_populates="subscriptions")
+    user = relationship("User")
+
+
+class TelegramLinkToken(Base):
+    __tablename__ = "telegram_link_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    consumed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+
+
+class NotificationEvent(Base):
+    __tablename__ = "notification_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "kind", "reminder_id", "user_id", name="uq_notification_event_reminder"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    kind = Column(String(64), nullable=False, index=True)
+    task_id = Column(
+        Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    reminder_id = Column(
+        Integer,
+        ForeignKey("task_reminders.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    payload = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    task = relationship("Task")
+    reminder = relationship("TaskReminder")
+    user = relationship("User")
+    deliveries = relationship(
+        "NotificationDelivery", back_populates="event", cascade="all, delete-orphan"
+    )
+
+
+class NotificationDelivery(Base):
+    __tablename__ = "notification_deliveries"
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id", "channel", name="uq_notification_delivery_event_channel"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(
+        Integer,
+        ForeignKey("notification_events.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    channel = Column(String(32), nullable=False, index=True)
+    status = Column(String(32), default="pending", nullable=False, index=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    last_error = Column(Text, nullable=True)
+    sent_at = Column(DateTime, nullable=True)
+    failed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    event = relationship("NotificationEvent", back_populates="deliveries")
     user = relationship("User")
 
 

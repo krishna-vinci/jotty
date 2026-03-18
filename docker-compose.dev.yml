@@ -13,7 +13,11 @@ services:
       - OPENAI_MAX_TOKENS=${OPENAI_MAX_TOKENS}
       - OPENAI_TEMPERATURE=${OPENAI_TEMPERATURE}
       - NTFY_URL=${NTFY_URL}
+      - PUBLIC_URL=${PUBLIC_URL}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}
+      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET}
+      - TELEGRAM_MODE=${TELEGRAM_MODE:-webhook}
       - AUTH_PROVIDER=${AUTH_PROVIDER:-local}
       - JWT_SECRET=${JWT_SECRET}
       - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-1440}
@@ -49,6 +53,7 @@ services:
       - NEXT_PUBLIC_API_URL=/api
       - INTERNAL_API_URL=http://backend:8000
       - NEXT_PUBLIC_SITE_URL=${PUBLIC_URL}
+      - DEV_HTTPS=${DEV_HTTPS:-false}
     volumes:
       - ./frontend-next:/app
       - frontend_node_modules:/app/node_modules

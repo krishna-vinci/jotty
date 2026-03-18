@@ -70,6 +70,31 @@ export interface UserProfile {
   timezone: string
 }
 
+export interface TelegramSettings {
+  configured: boolean
+  mode: string
+  bot_username: string | null
+  webhook_url: string | null
+  can_manage_instance: boolean
+  linked: boolean
+  telegram_chat_id: string | null
+  telegram_username: string | null
+  telegram_linked_at: string | null
+  notifications_enabled: boolean
+  reminder_notifications: boolean
+  subscription_notifications: boolean
+  daily_digest_enabled: boolean
+  quiet_hours_start: string | null
+  quiet_hours_end: string | null
+}
+
+export interface TelegramLinkTokenResponse {
+  link_code: string
+  expires_at: string
+  bot_username: string | null
+  link_url: string | null
+}
+
 export interface TotpStatus {
   enabled: boolean
   enrolled: boolean

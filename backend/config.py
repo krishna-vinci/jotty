@@ -29,7 +29,14 @@ class Settings(BaseSettings):
     OPENAI_TEMPERATURE: float = 0.3
 
     # Notifications
+    PUBLIC_URL: str | None = None
     TELEGRAM_BOT_TOKEN: str | None = None
+    TELEGRAM_BOT_USERNAME: str | None = None
+    TELEGRAM_WEBHOOK_SECRET: str | None = None
+    TELEGRAM_MODE: str = "webhook"
+    TELEGRAM_LINK_TOKEN_TTL_MINUTES: int = 15
+    NOTIFICATION_SCAN_INTERVAL_SECONDS: int = 60
+    NOTIFICATION_DELIVERY_BATCH_SIZE: int = 50
     NTFY_URL: str | None = None
 
     # Auth / JWT

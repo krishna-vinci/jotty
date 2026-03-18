@@ -25,4 +25,8 @@ else
   npm install
 fi
 
-exec npm run dev -- --hostname 0.0.0.0 --port 5173 --experimental-https
+if [ "${DEV_HTTPS:-false}" = "true" ]; then
+  exec npm run dev -- --hostname 0.0.0.0 --port 5173 --experimental-https
+fi
+
+exec npm run dev -- --hostname 0.0.0.0 --port 5173

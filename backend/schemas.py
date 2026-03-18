@@ -281,6 +281,62 @@ class TaskSubscriptionResponse(BaseModel):
     subscribed: bool
 
 
+class TelegramLinkStartResponse(BaseModel):
+    link_code: str
+    expires_at: datetime
+    bot_username: Optional[str] = None
+    link_url: Optional[str] = None
+
+
+class TelegramLinkStatusResponse(BaseModel):
+    configured: bool
+    mode: str
+    bot_username: Optional[str] = None
+    webhook_url: Optional[str] = None
+    can_manage_instance: bool = False
+    linked: bool = False
+    telegram_chat_id: Optional[str] = None
+    telegram_username: Optional[str] = None
+    telegram_linked_at: Optional[datetime] = None
+    notifications_enabled: bool = True
+    reminder_notifications: bool = True
+    subscription_notifications: bool = True
+    daily_digest_enabled: bool = False
+    quiet_hours_start: Optional[str] = None
+    quiet_hours_end: Optional[str] = None
+
+
+class TelegramPreferencesUpdate(BaseModel):
+    notifications_enabled: bool
+    reminder_notifications: bool
+    subscription_notifications: bool
+    daily_digest_enabled: bool
+    quiet_hours_start: Optional[str] = None
+    quiet_hours_end: Optional[str] = None
+
+    @field_validator("quiet_hours_start", "quiet_hours_end")
+    @classmethod
+    def validate_quiet_hours(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            return None
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", stripped):
+            raise ValueError("quiet hours must use HH:MM format")
+        return stripped
+
+
+class TelegramTestResponse(BaseModel):
+    delivered: bool
+    detail: str
+
+
+class TelegramWebhookRegistrationResponse(BaseModel):
+    ok: bool
+    webhook_url: str
+
+
 class TextIngestRequest(BaseModel):
     text: str = Field(
         min_length=1, description="Raw user text to parse into task drafts."
