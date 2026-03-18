@@ -1,5 +1,6 @@
 from datetime import timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, field_validator
@@ -73,8 +74,25 @@ class UserResponse(BaseModel):
     username: str
     email: str
     is_admin: bool
+    timezone: str
 
     model_config = {"from_attributes": True}
+
+
+class UserPreferencesUpdateRequest(BaseModel):
+    timezone: str
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        zone = value.strip()
+        if not zone:
+            raise ValueError("Timezone is required")
+        try:
+            ZoneInfo(zone)
+        except Exception as exc:
+            raise ValueError("Invalid timezone") from exc
+        return zone
 
 
 class LoginResponse(BaseModel):
@@ -182,6 +200,18 @@ async def login_totp(payload: TOTPLoginRequest, db: AsyncSession = Depends(get_d
 
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+@router.patch("/me", response_model=UserResponse)
+async def update_me_preferences(
+    payload: UserPreferencesUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    current_user.timezone = payload.timezone
+    await db.commit()
+    await db.refresh(current_user)
     return current_user
 
 

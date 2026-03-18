@@ -1,0 +1,158 @@
+"use client"
+
+import { useMemo, useState } from "react"
+
+import { ProjectCard } from "@/components/project-card"
+import { TaskDetails } from "@/components/task-details"
+import { TaskInput } from "@/components/task-input"
+import { TaskRow } from "@/components/task-row"
+import { Card, CardContent } from "@/components/ui/card"
+import { fetchApiClient } from "@/lib/api-client"
+import type { Project, Task } from "@/lib/types"
+
+export function OverviewClient({ initialProjects = [], initialTasks = [] }: { initialProjects: Project[], initialTasks: Task[] }) {
+    const [projects, setProjects] = useState(initialProjects)
+    const [tasks, setTasks] = useState(initialTasks)
+    const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+
+    const sortedTasks = useMemo(() => {
+        return [...tasks].sort((a, b) => {
+            if (a.status === 'completed' && b.status !== 'completed') return 1;
+            if (a.status !== 'completed' && b.status === 'completed') return -1;
+            return 0; // Or other sorting logic
+        });
+    }, [tasks]);
+
+    const sortedProjects = useMemo(() => {
+        return [...projects].sort((a, b) => {
+            if (a.is_favorite && !b.is_favorite) return -1;
+            if (!a.is_favorite && b.is_favorite) return 1;
+            return b.id - a.id;
+        });
+    }, [projects]);
+    
+    const handleTaskAdd = (newTask: Task) => {
+        setTasks(prev => [newTask, ...prev]);
+    };
+
+    const handleTaskUpdate = (updatedTask: Task) => {
+        setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t));
+    };
+
+    const handleTaskDelete = (taskId: number) => {
+        setTasks(prev => prev.filter(t => t.id !== taskId));
+    }
+
+    const handleTaskCheck = async (taskId: number, checked: boolean) => {
+        const originalTask = tasks.find(t => t.id === taskId);
+        if (!originalTask) return;
+
+        const newStatus: Task["status"] = checked ? 'completed' : 'pending';
+        
+        // Optimistic update
+        const updatedTasks = tasks.map(t => t.id === taskId ? { ...t, status: newStatus } : t);
+        setTasks(updatedTasks);
+
+        try {
+            await fetchApiClient(`/v1/tasks/${taskId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: newStatus })
+            });
+        } catch {
+            // Revert on error
+            setTasks(tasks);
+        }
+    };
+
+    const handleFavorite = async (taskId: number, fav: boolean) => {
+        setTasks(prev => prev.map(t => t.id === taskId ? { ...t, is_favorite: fav } : t));
+        await fetchApiClient(`/v1/tasks/${taskId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_favorite: fav })
+        });
+    };
+
+    const handleProjectFavorite = async (projectId: number, fav: boolean) => {
+        setProjects(prev => prev.map(p => p.id === projectId ? { ...p, is_favorite: fav } : p));
+        await fetchApiClient(`/v1/projects/${projectId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_favorite: fav })
+        });
+    };
+
+    return (
+        <div className="space-y-8">
+            <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
+            <Card className="w-full border-none shadow-none bg-card/40">
+                <CardContent className="p-2 pb-2">
+                    <TaskInput onTaskAdd={handleTaskAdd} projects={projects} />
+                </CardContent>
+            </Card>
+
+            <TaskDetails 
+                key={selectedTask?.id ?? "empty-task"}
+                task={selectedTask}
+                isOpen={!!selectedTask}
+                onClose={() => setSelectedTask(null)}
+                onTaskUpdate={handleTaskUpdate}
+                onTaskDelete={handleTaskDelete}
+            />
+
+            <section>
+                <Card className="w-full border-none shadow-sm dark:shadow-[0_2px_8px_rgba(0,0,0,0.2)] bg-card">
+                    <CardContent className="p-5 pb-4">
+                        <h2 className="text-[15px] font-semibold text-card-foreground mb-3 ml-1">
+                            Current Tasks
+                        </h2>
+                        <ul className="max-h-[440px] overflow-y-auto flex flex-col gap-0.5 m-0 p-0 list-none">
+                            {sortedTasks.map(task => (
+                                <li key={task.id} onClick={() => setSelectedTask(task)}>
+                                    <TaskRow
+                                        taskId={task.id}
+                                        title={task.content}
+                                        projectName={projects.find(p => p.id === task.project_id)?.name ?? null}
+                                        isFavorite={task.is_favorite}
+                                        dueDateStr={task.due_date}
+                                        isRecurring={!!task.repeat_after}
+                                        checked={task.status === 'completed'}
+                                        onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
+                                        onFavorite={(fav) => handleFavorite(task.id, fav)}
+                                    />
+                                </li>
+                            ))}
+                             {tasks.length === 0 && (
+                                <li className="py-10 text-center text-muted-foreground text-sm">
+                                    No tasks yet. Enjoy your day!
+                                </li>
+                            )}
+                        </ul>
+                    </CardContent>
+                </Card>
+            </section>
+            
+            <section>
+                <h2 className="text-base font-semibold mb-3 text-foreground tracking-wide">Projects</h2>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {sortedProjects.slice(0, 4).map(project => (
+                        <ProjectCard
+                            key={project.id}
+                            id={project.id}
+                            name={project.name}
+                            isFavorite={project.is_favorite}
+                            isActive={false}
+                            onToggleFavorite={handleProjectFavorite}
+                        />
+                    ))}
+                    {projects.length === 0 && (
+                        <Card className="h-32 col-span-2 flex items-center justify-center">
+                            <p className="text-muted-foreground text-sm">Create a project to get started</p>
+                        </Card>
+                    )}
+                </div>
+            </section>
+        </div>
+    );
+}

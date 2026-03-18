@@ -19,6 +19,7 @@ services:
       - OPENAI_TEMPERATURE=${OPENAI_TEMPERATURE}
       - NTFY_URL=${NTFY_URL}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - AUTH_PROVIDER=${AUTH_PROVIDER:-local}
       - JWT_SECRET=${JWT_SECRET}
       - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-1440}
       - JWT_TOTP_EXPIRE_MINUTES=${JWT_TOTP_EXPIRE_MINUTES:-5}
@@ -31,15 +32,20 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend-next
+      args:
+        - NEXT_PUBLIC_AUTH_PROVIDER=${AUTH_PROVIDER:-local}
+        - NEXT_PUBLIC_API_URL=/api
+        - NEXT_PUBLIC_SITE_URL=${PUBLIC_URL}
     ports:
       # The host port is read from the .env file. Defaults to 5173 if not set.
       - "${FRONTEND_PORT:-5173}:5173"
     environment:
-      # The VITE_API_URL is passed from the .env file to the SvelteKit build process.
-      - VITE_API_URL=${VITE_API_URL}
-      # Internal URL for server-side proxying via hooks.server.ts
-      - API_BASE_URL=${API_BASE_URL:-http://backend:8000}
+      - NEXT_PUBLIC_AUTH_PROVIDER=${AUTH_PROVIDER:-local}
+      - NEXT_PUBLIC_API_URL=/api
+      - INTERNAL_API_URL=http://backend:8000
+      - NEXT_PUBLIC_SITE_URL=${PUBLIC_URL}
     depends_on:
       - backend
     restart: unless-stopped

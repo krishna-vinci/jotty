@@ -22,6 +22,7 @@ class User(Base):
     # 0 = active, 1 = disabled
     status        = Column(SmallInteger, default=0, nullable=False)
     is_admin      = Column(Boolean, default=False, nullable=False)
+    timezone      = Column(String(64), default="UTC", nullable=False)
     created_at    = Column(DateTime, default=datetime.utcnow)
     updated_at    = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -65,12 +66,16 @@ class UserToken(Base):
 
 class Project(Base):
     __tablename__ = "projects"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name", name="uq_projects_owner_name"),
+    )
 
     id            = Column(Integer, primary_key=True, index=True)
-    name          = Column(String, unique=True, index=True, nullable=False)
+    name          = Column(String, index=True, nullable=False)
     description   = Column(String, nullable=True)
     prompt        = Column(Text, nullable=True)
     is_persistent = Column(Boolean, default=False)
+    is_favorite   = Column(Boolean, default=False, nullable=False)
     owner_id      = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at    = Column(DateTime, default=datetime.utcnow)
 
@@ -82,17 +87,77 @@ class Project(Base):
 class Task(Base):
     __tablename__ = "tasks"
 
-    id         = Column(Integer, primary_key=True, index=True)
-    content    = Column(String, nullable=False)
+    id          = Column(Integer, primary_key=True, index=True)
+    content     = Column(String, nullable=False)
     # draft, pending, completed
-    status     = Column(String, default="pending", index=True)
-    project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
-    owner_id   = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
-    tags       = Column(JSON, default=list)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    status      = Column(String, default="pending", index=True)
+    project_id  = Column(Integer, ForeignKey("projects.id"), nullable=True)
+    owner_id    = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    tags        = Column(JSON, default=list)
+    is_favorite = Column(Boolean, default=False, nullable=False)
+    priority    = Column(Integer, nullable=True)
+    due_date    = Column(DateTime, nullable=True)
+    repeat_after = Column(Integer, nullable=True, index=True)
+    repeat_mode = Column(SmallInteger, default=0, nullable=False)
+    start_date  = Column(DateTime, nullable=True)
+    end_date    = Column(DateTime, nullable=True)
+    created_at  = Column(DateTime, default=datetime.utcnow)
+    updated_at  = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    project = relationship("Project", back_populates="tasks")
+    project   = relationship("Project", back_populates="tasks")
+    labels    = relationship("TaskLabel", back_populates="task", cascade="all, delete-orphan")
+    assignees = relationship("TaskAssignee", back_populates="task", cascade="all, delete-orphan")
+    reminders = relationship("TaskReminder", back_populates="task", cascade="all, delete-orphan")
+
+
+# ---------------------------------------------------------------------------
+# Task Add-ons (Labels, Assignees, Reminders)
+# ---------------------------------------------------------------------------
+
+class Label(Base):
+    __tablename__ = "labels"
+
+    id          = Column(Integer, primary_key=True, index=True)
+    title       = Column(String(250), index=True, nullable=False)
+    description = Column(String, nullable=True)
+    hex_color   = Column(String(7), nullable=True)
+    owner_id    = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at  = Column(DateTime, default=datetime.utcnow)
+    updated_at  = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    tasks = relationship("TaskLabel", back_populates="label", cascade="all, delete-orphan")
+
+
+class TaskLabel(Base):
+    __tablename__ = "task_labels"
+
+    task_id  = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    label_id = Column(Integer, ForeignKey("labels.id", ondelete="CASCADE"), primary_key=True)
+
+    task  = relationship("Task", back_populates="labels")
+    label = relationship("Label", back_populates="tasks")
+
+
+class TaskAssignee(Base):
+    __tablename__ = "task_assignees"
+
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+    task = relationship("Task", back_populates="assignees")
+    user = relationship("User")
+
+
+class TaskReminder(Base):
+    __tablename__ = "task_reminders"
+
+    id             = Column(Integer, primary_key=True, index=True)
+    task_id        = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
+    reminder       = Column(DateTime, nullable=False)
+    relative_period = Column(Integer, nullable=True)
+    relative_to    = Column(String, nullable=True)
+
+    task = relationship("Task", back_populates="reminders")
 
 
 # ---------------------------------------------------------------------------
@@ -162,3 +227,20 @@ class ProjectTeamShare(Base):
 
     project = relationship("Project", back_populates="team_shares")
     team    = relationship("Team", back_populates="project_shares")
+
+
+# ---------------------------------------------------------------------------
+# Backup Snapshots
+# ---------------------------------------------------------------------------
+
+class UserBackupSnapshot(Base):
+    """Stores point-in-time JSON snapshots of a user's data for restore."""
+    __tablename__ = "user_backup_snapshots"
+
+    id         = Column(Integer, primary_key=True, index=True)
+    user_id    = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    # Full JSON blob of projects + tasks at snapshot time
+    data       = Column(JSON, nullable=False)
+
+    user = relationship("User")
