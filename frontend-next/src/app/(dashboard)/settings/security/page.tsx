@@ -228,7 +228,7 @@ export default function SecurityPage() {
           </div>
         ) : (
           <Button type="button" onClick={() => void enroll()} disabled={totpLoading}>
-            {totpLoading ? "Generating..." : "Set Up 2FA"}
+            {totpLoading ? "Generating..." : totpStatus?.enrolled ? "Resume 2FA Setup" : "Set Up 2FA"}
           </Button>
         )}
       </section>

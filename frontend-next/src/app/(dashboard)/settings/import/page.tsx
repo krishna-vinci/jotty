@@ -1,7 +1,6 @@
 "use client"
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Upload, FileJson, AlertCircle } from 'lucide-react';
+import { Upload, AlertCircle } from 'lucide-react';
 
 type Format = 'vikunja' | 'todoist' | 'csv';
 
@@ -13,9 +12,6 @@ const formats: { value: Format; label: string; description: string }[] = [
 
 
 export default function ImportPage() {
-    const [format, setFormat] = useState<Format>('vikunja');
-    const [file, setFile] = useState<File | null>(null);
-	
 	return (
         <div className="space-y-8 max-w-2xl">
             <div>

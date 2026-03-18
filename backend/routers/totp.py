@@ -18,6 +18,7 @@ router = APIRouter(prefix="/totp", tags=["totp"])
 # Schemas
 # ---------------------------------------------------------------------------
 
+
 class TOTPEnrollResponse(BaseModel):
     url: str
     secret: str
@@ -36,12 +37,15 @@ class TOTPStatusResponse(BaseModel):
 # Endpoints
 # ---------------------------------------------------------------------------
 
+
 @router.get("", response_model=TOTPStatusResponse)
 async def get_totp_status(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserTOTP).where(UserTOTP.user_id == current_user.id))
+    result = await db.execute(
+        select(UserTOTP).where(UserTOTP.user_id == current_user.id)
+    )
     record = result.scalars().first()
     if not record:
         return TOTPStatusResponse(enabled=False, enrolled=False)
@@ -53,12 +57,18 @@ async def enroll_totp(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    existing = await db.execute(select(UserTOTP).where(UserTOTP.user_id == current_user.id))
-    if existing.scalars().first():
+    existing = await db.execute(
+        select(UserTOTP).where(UserTOTP.user_id == current_user.id)
+    )
+    record = existing.scalars().first()
+    if record and record.enabled:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="TOTP already enrolled. Disable it first to re-enroll.",
         )
+
+    if record:
+        return TOTPEnrollResponse(url=record.url, secret=record.secret)
 
     secret = pyotp.random_base32()
     totp = pyotp.TOTP(secret)
@@ -82,7 +92,9 @@ async def get_totp_qrcode(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserTOTP).where(UserTOTP.user_id == current_user.id))
+    result = await db.execute(
+        select(UserTOTP).where(UserTOTP.user_id == current_user.id)
+    )
     record = result.scalars().first()
     if not record:
         raise HTTPException(status_code=404, detail="TOTP not enrolled")
@@ -100,7 +112,9 @@ async def enable_totp(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserTOTP).where(UserTOTP.user_id == current_user.id))
+    result = await db.execute(
+        select(UserTOTP).where(UserTOTP.user_id == current_user.id)
+    )
     record = result.scalars().first()
     if not record:
         raise HTTPException(status_code=404, detail="TOTP not enrolled")
@@ -109,7 +123,10 @@ async def enable_totp(
 
     totp = pyotp.TOTP(record.secret)
     if not totp.verify(payload.passcode, valid_window=1):
-        raise HTTPException(status_code=401, detail="Invalid TOTP passcode — check your authenticator app")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid TOTP passcode — check your authenticator app",
+        )
 
     record.enabled = True
     await db.commit()
@@ -120,7 +137,9 @@ async def disable_totp(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserTOTP).where(UserTOTP.user_id == current_user.id))
+    result = await db.execute(
+        select(UserTOTP).where(UserTOTP.user_id == current_user.id)
+    )
     record = result.scalars().first()
     if not record:
         raise HTTPException(status_code=404, detail="TOTP not enrolled")

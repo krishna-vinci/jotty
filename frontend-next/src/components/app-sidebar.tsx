@@ -61,6 +61,12 @@ export function AppSidebar() {
     void loadProjects()
   }, [])
 
+  const orderedProjects = [...projects].sort((a, b) => {
+    if (a.is_favorite && !b.is_favorite) return -1
+    if (!a.is_favorite && b.is_favorite) return 1
+    return a.name.localeCompare(b.name)
+  })
+
   return (
     <Sidebar className="border-r">
       <SidebarContent className="pt-4">
@@ -80,7 +86,7 @@ export function AppSidebar() {
           <SidebarGroupLabel>Projects</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-               {projects.map((project) => (
+               {orderedProjects.map((project) => (
                  <SidebarMenuItem key={project.id}>
                    <SidebarMenuButton isActive={pathname === `/projects/${project.id}`} render={<Link href={`/projects/${project.id}`}>{project.name === "Inbox" ? <Inbox className="h-4 w-4" /> : <Hash className="h-4 w-4" />}<span>{project.name}</span></Link>} />
                  </SidebarMenuItem>

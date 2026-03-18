@@ -1,10 +1,14 @@
 "use client"
 
-import { useState } from "react"
-import { Filter, Plus } from "lucide-react"
+import Link from "next/link"
+import { useMemo, useState } from "react"
+import { Filter, Pin, Plus } from "lucide-react"
 
 import { ProjectCard } from "@/components/project-card"
+import { TaskDetails } from "@/components/task-details"
+import { TaskRow } from "@/components/task-row"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -16,14 +20,17 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { fetchApiClient } from "@/lib/api-client"
-import type { Project } from "@/lib/types"
+import type { Project, Task } from "@/lib/types"
 
 interface ProjectsClientProps {
   initialProjects: Project[]
+  initialTasks: Task[]
 }
 
-export function ProjectsClient({ initialProjects }: ProjectsClientProps) {
+export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClientProps) {
   const [projects, setProjects] = useState(initialProjects)
+  const [tasks, setTasks] = useState(initialTasks)
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [name, setName] = useState("")
@@ -32,6 +39,40 @@ export function ProjectsClient({ initialProjects }: ProjectsClientProps) {
   const [error, setError] = useState<string | null>(null)
 
   const visibleProjects = showArchived ? projects : projects
+
+  const orderedProjects = useMemo(() => {
+    return [...visibleProjects].sort((a, b) => {
+      if (a.is_favorite && !b.is_favorite) return -1
+      if (!a.is_favorite && b.is_favorite) return 1
+      return a.name.localeCompare(b.name)
+    })
+  }, [visibleProjects])
+
+  const spotlightProjects = orderedProjects.slice(0, 4)
+  const remainingProjects = orderedProjects.slice(4)
+  const tasksByProject = useMemo(() => {
+    const grouped = new Map<number, Task[]>()
+    for (const task of tasks) {
+      if (!task.project_id || task.status === "completed") {
+        continue
+      }
+
+      const bucket = grouped.get(task.project_id) ?? []
+      bucket.push(task)
+      grouped.set(task.project_id, bucket)
+    }
+
+    for (const [projectId, projectTasks] of grouped.entries()) {
+      grouped.set(projectId, [...projectTasks].sort((a, b) => {
+        if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date)
+        if (a.due_date) return -1
+        if (b.due_date) return 1
+        return b.id - a.id
+      }))
+    }
+
+    return grouped
+  }, [tasks])
 
   const createProject = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -50,7 +91,7 @@ export function ProjectsClient({ initialProjects }: ProjectsClientProps) {
       }
 
       const project = (await response.json()) as Project
-      setProjects((current) => [...current, project].sort((a, b) => a.name.localeCompare(b.name)))
+      setProjects((current) => [...current, project])
       setName("")
       setDescription("")
       setIsCreateOpen(false)
@@ -61,9 +102,56 @@ export function ProjectsClient({ initialProjects }: ProjectsClientProps) {
     }
   }
 
+  const handleProjectFavorite = async (projectId: number, favorite: boolean) => {
+    setProjects((current) => current.map((project) => (project.id === projectId ? { ...project, is_favorite: favorite } : project)))
+    await fetchApiClient(`/v1/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_favorite: favorite }),
+    })
+  }
+
+  const handleTaskUpdate = (updatedTask: Task) => {
+    setTasks((current) => current.map((task) => (task.id === updatedTask.id ? updatedTask : task)))
+    setSelectedTask(updatedTask)
+  }
+
+  const handleTaskDelete = (taskId: number) => {
+    setTasks((current) => current.filter((task) => task.id !== taskId))
+    setSelectedTask((current) => (current?.id === taskId ? null : current))
+  }
+
+  const handleTaskCheck = async (taskId: number, checked: boolean) => {
+    const status: Task["status"] = checked ? "completed" : "pending"
+    setTasks((current) => current.map((task) => (task.id === taskId ? { ...task, status } : task)))
+    await fetchApiClient(`/v1/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    })
+  }
+
+  const handleTaskFavorite = async (taskId: number, favorite: boolean) => {
+    setTasks((current) => current.map((task) => (task.id === taskId ? { ...task, is_favorite: favorite } : task)))
+    await fetchApiClient(`/v1/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_favorite: favorite }),
+    })
+  }
+
   return (
     <>
-      <div className="space-y-6">
+      <TaskDetails
+        key={selectedTask?.id ?? "empty-task"}
+        task={selectedTask}
+        isOpen={!!selectedTask}
+        onClose={() => setSelectedTask(null)}
+        onTaskUpdate={handleTaskUpdate}
+        onTaskDelete={handleTaskDelete}
+      />
+
+      <div className="space-y-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <Checkbox id="showArchived" checked={showArchived} onCheckedChange={(checked) => setShowArchived(Boolean(checked))} />
@@ -84,16 +172,88 @@ export function ProjectsClient({ initialProjects }: ProjectsClientProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {visibleProjects.map((project) => (
-            <ProjectCard key={project.id} id={project.id} name={project.name} isFavorite={project.is_favorite} isActive={false} />
-          ))}
-          {visibleProjects.length === 0 ? (
-            <div className="col-span-full rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-              No projects yet. Create your first project to get started.
+        {spotlightProjects.length > 0 ? (
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Pin className="h-4 w-4 text-blue-600" />
+              <h2 className="text-base font-semibold">Project focus</h2>
             </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {spotlightProjects.map((project) => {
+                const projectTasks = tasksByProject.get(project.id) ?? []
+                return (
+                  <Card key={project.id} className="overflow-hidden">
+                    <CardHeader className="border-b bg-muted/20 py-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <CardTitle className="text-base">
+                            <Link href={`/projects/${project.id}`} className="hover:text-blue-600">
+                              {project.name}
+                            </Link>
+                          </CardTitle>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {projectTasks.length} active task{projectTasks.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                        <Button variant="ghost" size="sm" onClick={() => void handleProjectFavorite(project.id, !project.is_favorite)}>
+                          {project.is_favorite ? "Unpin" : "Pin"}
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-2">
+                      {projectTasks.length > 0 ? (
+                        <div className="flex flex-col gap-0.5">
+                          {projectTasks.slice(0, 5).map((task) => (
+                            <TaskRow
+                              key={task.id}
+                              taskId={task.id}
+                              title={task.content}
+                              projectName={project.name}
+                              isFavorite={task.is_favorite}
+                              dueDateStr={task.due_date}
+                              isRecurring={!!task.repeat_after}
+                              labels={task.labels}
+                              checked={task.status === "completed"}
+                              onClick={() => setSelectedTask(task)}
+                              onCheckedChange={(checked) => void handleTaskCheck(task.id, checked)}
+                              onFavorite={(favorite) => void handleTaskFavorite(task.id, favorite)}
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="py-10 text-center text-sm text-muted-foreground">No active tasks in this project yet.</div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold">All projects</h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {remainingProjects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                id={project.id}
+                name={project.name}
+                isFavorite={project.is_favorite}
+                isActive={false}
+                onToggleFavorite={handleProjectFavorite}
+              />
+            ))}
+            {orderedProjects.length === 0 ? (
+              <div className="col-span-full rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
+                No projects yet. Create your first project to get started.
+              </div>
+            ) : null}
+          </div>
+          {remainingProjects.length === 0 && orderedProjects.length > 0 ? (
+            <p className="text-sm text-muted-foreground">All projects are already shown in the focus section.</p>
           ) : null}
-        </div>
+        </section>
       </div>
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>

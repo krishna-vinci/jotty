@@ -5,8 +5,10 @@ import { Monitor, Moon, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { fetchApiClient } from "@/lib/api-client"
+import { getBrowserTimezone, getTimezoneOptions, normalizeTimezoneName } from "@/lib/timezone-options"
 import type { UserProfile } from "@/lib/types"
 
 export default function GeneralSettingsPage() {
@@ -14,34 +16,21 @@ export default function GeneralSettingsPage() {
   const { setTimezone: setPreferredTimezone } = useUserPreferences()
   const [user, setUser] = useState<UserProfile | null>(null)
   const [timezone, setTimezone] = useState("UTC")
+  const [browserTimezone, setBrowserTimezone] = useState("UTC")
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-
-  const timezoneOptions =
-    typeof Intl !== "undefined" && "supportedValuesOf" in Intl
-      ? Intl.supportedValuesOf("timeZone")
-      : [
-          "UTC",
-          "America/New_York",
-          "America/Chicago",
-          "America/Denver",
-          "America/Los_Angeles",
-          "Europe/London",
-          "Europe/Berlin",
-          "Asia/Kolkata",
-          "Asia/Dubai",
-          "Asia/Singapore",
-          "Asia/Tokyo",
-          "Australia/Sydney",
-        ]
+  const timezoneOptions = getTimezoneOptions([timezone, browserTimezone, user?.timezone])
 
   useEffect(() => {
+    setBrowserTimezone(getBrowserTimezone())
+
     const loadUser = async () => {
       const response = await fetchApiClient("/v1/auth/me")
       if (response.ok) {
         const payload = (await response.json()) as UserProfile
+        const normalizedTimezone = normalizeTimezoneName(payload.timezone)
         setUser(payload)
-        setTimezone(payload.timezone || "UTC")
+        setTimezone(normalizedTimezone)
       }
     }
 
@@ -55,7 +44,7 @@ export default function GeneralSettingsPage() {
       const response = await fetchApiClient("/v1/auth/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ timezone }),
+        body: JSON.stringify({ timezone: normalizeTimezoneName(timezone) }),
       })
 
       if (!response.ok) {
@@ -65,9 +54,10 @@ export default function GeneralSettingsPage() {
       }
 
       const updated = (await response.json()) as UserProfile
+      const normalizedTimezone = normalizeTimezoneName(updated.timezone)
       setUser(updated)
-      setTimezone(updated.timezone || "UTC")
-      setPreferredTimezone(updated.timezone || "UTC")
+      setTimezone(normalizedTimezone)
+      setPreferredTimezone(normalizedTimezone)
       setMessage("Timezone updated")
     } catch {
       setMessage("Failed to update timezone")
@@ -112,22 +102,31 @@ export default function GeneralSettingsPage() {
         <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
           <div className="space-y-2">
             <label htmlFor="timezone" className="text-sm font-medium">Timezone</label>
-            <select
+            <Input
               id="timezone"
               value={timezone}
               onChange={(event) => setTimezone(event.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-            >
+              list="timezone-options"
+              placeholder="UTC"
+              autoComplete="off"
+            />
+            <datalist id="timezone-options">
               {timezoneOptions.map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
+                <option key={zone} value={zone} />
               ))}
-            </select>
+            </datalist>
+            <p className="text-xs text-muted-foreground">
+              Stored per user and applied only to how your dates are shown and edited. Browser suggestion: {browserTimezone}.
+            </p>
           </div>
-          <Button onClick={() => void handleTimezoneSave()} disabled={saving}>
-            {saving ? "Saving..." : "Save timezone"}
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setTimezone(browserTimezone)} disabled={saving}>
+              Use browser timezone
+            </Button>
+            <Button onClick={() => void handleTimezoneSave()} disabled={saving || !timezone.trim()}>
+              {saving ? "Saving..." : "Save timezone"}
+            </Button>
+          </div>
         </div>
 
         {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}

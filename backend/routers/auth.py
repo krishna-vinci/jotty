@@ -20,10 +20,35 @@ from backend.services.auth_service import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+TIMEZONE_ALIASES = {
+    "etc/utc": "UTC",
+    "gmt": "UTC",
+    "utc": "UTC",
+    "asia/calcutta": "Asia/Kolkata",
+    "us/eastern": "America/New_York",
+    "us/central": "America/Chicago",
+    "us/mountain": "America/Denver",
+    "us/pacific": "America/Los_Angeles",
+}
+
+
+def normalize_timezone_name(value: str) -> str:
+    zone = value.strip()
+    if not zone:
+        raise ValueError("Timezone is required")
+
+    canonical = TIMEZONE_ALIASES.get(zone.lower(), zone)
+    try:
+        ZoneInfo(canonical)
+    except Exception as exc:
+        raise ValueError("Invalid timezone") from exc
+    return canonical
+
 
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
+
 
 class RegisterRequest(BaseModel):
     username: str
@@ -85,14 +110,7 @@ class UserPreferencesUpdateRequest(BaseModel):
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
-        zone = value.strip()
-        if not zone:
-            raise ValueError("Timezone is required")
-        try:
-            ZoneInfo(zone)
-        except Exception as exc:
-            raise ValueError("Invalid timezone") from exc
-        return zone
+        return normalize_timezone_name(value)
 
 
 class LoginResponse(BaseModel):
@@ -104,6 +122,7 @@ class LoginResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
 
 @router.post("/register", response_model=UserResponse, status_code=201)
 async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db)):
@@ -146,7 +165,9 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
         )
 
     if user.status != 0:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled"
+        )
 
     # Check if TOTP is enrolled and enabled
     totp_result = await db.execute(

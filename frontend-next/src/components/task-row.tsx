@@ -2,8 +2,10 @@
 
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
+import { LabelBadge } from "@/components/label-badge"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { formatDateInTimeZone } from "@/lib/timezone"
+import type { Label } from "@/lib/types"
 import { Repeat, Star } from "lucide-react"
 
 interface TaskRowProps {
@@ -16,6 +18,8 @@ interface TaskRowProps {
   checked: boolean
   onCheckedChange: (checked: boolean) => void
   onFavorite?: (favorite: boolean) => void
+  onClick?: () => void
+  labels?: Label[]
   projectColor?: string
 }
 
@@ -27,8 +31,10 @@ export function TaskRow({
   checked,
   onCheckedChange,
   onFavorite,
+  onClick,
   dueDateStr,
   isRecurring,
+  labels,
 }: TaskRowProps) {
   const { timezone } = useUserPreferences()
   const isCompleted = checked
@@ -36,8 +42,22 @@ export function TaskRow({
 
   return (
     <div
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault()
+                onClick()
+              }
+            }
+          : undefined
+      }
       className={cn(
-        "group flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-all duration-150 cursor-pointer relative w-full",
+        "group flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-all duration-150 relative w-full",
+        onClick ? "cursor-pointer" : "cursor-default",
         isCompleted ? "opacity-50" : "opacity-100",
         "hover:bg-accent/80 hover:shadow-[0_1px_8px_rgba(0,0,0,0.08)] hover:z-10 z-0 bg-transparent shadow-none"
       )}
@@ -87,6 +107,11 @@ export function TaskRow({
                   Recurring
                 </span>
               ) : null}
+            </div>
+          ) : null}
+          {labels?.length ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {labels.map((label) => <LabelBadge key={label.id} label={label} className="rounded-sm px-1.5 py-0.5 text-[11px]" />)}
             </div>
           ) : null}
         </div>

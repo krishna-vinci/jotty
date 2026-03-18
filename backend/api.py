@@ -150,6 +150,24 @@ async def get_tasks(
     return tasks
 
 
+@router.get("/tasks/{task_id}", response_model=TaskResponse)
+async def get_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Task.id).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
+    if not result.first():
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    task = await _get_task_response(task_id, db)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
 @router.post("/tasks", response_model=TaskResponse)
 async def create_task(
     task: TaskCreate,
@@ -204,7 +222,9 @@ async def update_task(
     update_data = task.model_dump(exclude_unset=True)
     if "repeat_rule" in update_data:
         try:
-            repeat_after, repeat_mode, _ = parse_repeat_rule(update_data.pop("repeat_rule"))
+            repeat_after, repeat_mode, _ = parse_repeat_rule(
+                update_data.pop("repeat_rule")
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         update_data["repeat_after"] = repeat_after
@@ -257,7 +277,7 @@ async def get_labels(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Label))
+    result = await db.execute(select(Label).where(Label.owner_id == current_user.id))
     return result.scalars().all()
 
 
@@ -274,6 +294,46 @@ async def create_label(
     return db_label
 
 
+@router.patch("/labels/{label_id}", response_model=LabelResponse)
+async def update_label(
+    label_id: int,
+    payload: LabelUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Label).where(Label.id == label_id, Label.owner_id == current_user.id)
+    )
+    db_label = result.scalars().first()
+    if not db_label:
+        raise HTTPException(status_code=404, detail="Label not found")
+
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(db_label, key, value)
+
+    await db.commit()
+    await db.refresh(db_label)
+    return db_label
+
+
+@router.delete("/labels/{label_id}")
+async def delete_label(
+    label_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Label).where(Label.id == label_id, Label.owner_id == current_user.id)
+    )
+    db_label = result.scalars().first()
+    if not db_label:
+        raise HTTPException(status_code=404, detail="Label not found")
+
+    await db.delete(db_label)
+    await db.commit()
+    return {"ok": True}
+
+
 @router.post("/tasks/{task_id}/labels", response_model=TaskResponse)
 async def add_task_label(
     task_id: int,
@@ -281,12 +341,16 @@ async def add_task_label(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    task_result = await db.execute(select(Task).where(Task.id == task_id))
+    task_result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
     db_task = task_result.scalars().first()
     if not db_task:
         raise HTTPException(status_code=404, detail="Task not found")
 
-    label_result = await db.execute(select(Label).where(Label.id == label_id))
+    label_result = await db.execute(
+        select(Label).where(Label.id == label_id, Label.owner_id == current_user.id)
+    )
     db_label = label_result.scalars().first()
     if not db_label:
         raise HTTPException(status_code=404, detail="Label not found")
@@ -333,6 +397,12 @@ async def remove_task_label(
     db_task_label = result.scalars().first()
     if not db_task_label:
         raise HTTPException(status_code=404, detail="Task label not found")
+
+    task_result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
+    if not task_result.scalars().first():
+        raise HTTPException(status_code=404, detail="Task not found")
 
     await db.delete(db_task_label)
     await db.commit()
@@ -506,7 +576,9 @@ async def create_project(
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="Project name already exists") from exc
+        raise HTTPException(
+            status_code=409, detail="Project name already exists"
+        ) from exc
     await db.refresh(db_project)
     return db_project
 
@@ -519,7 +591,9 @@ async def update_project(
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(Project).where(Project.id == project_id, Project.owner_id == current_user.id)
+        select(Project).where(
+            Project.id == project_id, Project.owner_id == current_user.id
+        )
     )
     db_project = result.scalars().first()
     if not db_project:
@@ -533,7 +607,9 @@ async def update_project(
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="Project name already exists") from exc
+        raise HTTPException(
+            status_code=409, detail="Project name already exists"
+        ) from exc
     await db.refresh(db_project)
     return db_project
 

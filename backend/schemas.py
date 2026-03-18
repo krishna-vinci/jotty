@@ -1,12 +1,16 @@
+import re
+
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import List, Optional
 from datetime import datetime, timezone
 from enum import Enum
 
+
 class TaskStatus(str, Enum):
     DRAFT = "draft"
     PENDING = "pending"
     COMPLETED = "completed"
+
 
 # --- Project Schemas ---
 class ProjectBase(BaseModel):
@@ -32,8 +36,10 @@ class ProjectBase(BaseModel):
         stripped = value.strip()
         return stripped or None
 
+
 class ProjectCreate(ProjectBase):
     pass
+
 
 class ProjectUpdate(BaseModel):
     name: Optional[str] = None
@@ -60,69 +66,137 @@ class ProjectUpdate(BaseModel):
         stripped = value.strip()
         return stripped or None
 
+
 class ProjectResponse(ProjectBase):
     id: int
     created_at: datetime
-    
+
     class Config:
         from_attributes = True
 
+
 # --- Task Schemas ---
 # --- Task Add-ons Schemas ---
+
 
 class LabelBase(BaseModel):
     title: str
     description: Optional[str] = None
     hex_color: Optional[str] = None
 
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("title must not be empty")
+        return stripped
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+    @field_validator("hex_color")
+    @classmethod
+    def normalize_hex_color(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        color = value.strip()
+        if not color:
+            return None
+        if not color.startswith("#"):
+            color = f"#{color}"
+        color = color.lower()
+        if not re.fullmatch(r"#[0-9a-f]{6}", color):
+            raise ValueError("hex_color must be a valid 6-digit hex color")
+        return color
+
+
 class LabelCreate(LabelBase):
     pass
+
 
 class LabelUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     hex_color: Optional[str] = None
 
+    @field_validator("title")
+    @classmethod
+    def normalize_optional_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("title must not be empty")
+        return stripped
+
+    @field_validator("description")
+    @classmethod
+    def normalize_optional_description(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+    @field_validator("hex_color")
+    @classmethod
+    def normalize_optional_hex_color(cls, value: Optional[str]) -> Optional[str]:
+        return LabelBase.normalize_hex_color(value)
+
+
 class LabelResponse(LabelBase):
     id: int
     owner_id: int
     created_at: datetime
     updated_at: datetime
-    
+
     class Config:
         from_attributes = True
+
 
 class TaskAssigneeCreate(BaseModel):
     user_id: int
 
+
 class TaskAssigneeResponse(BaseModel):
     task_id: int
     user_id: int
-    
+
     class Config:
         from_attributes = True
+
 
 class TaskReminderBase(BaseModel):
     reminder: datetime
     relative_period: Optional[int] = None
     relative_to: Optional[str] = None
 
+
 class TaskReminderCreate(TaskReminderBase):
     pass
+
 
 class TaskReminderUpdate(BaseModel):
     reminder: Optional[datetime] = None
     relative_period: Optional[int] = None
     relative_to: Optional[str] = None
 
+
 class TaskReminderResponse(TaskReminderBase):
     id: int
     task_id: int
-    
+
     class Config:
         from_attributes = True
 
+
 # --- Task Schemas ---
+
 
 class TaskBase(BaseModel):
     content: str
@@ -150,8 +224,10 @@ class TaskBase(BaseModel):
             return value.astimezone(timezone.utc).replace(tzinfo=None)
         return value
 
+
 class TaskCreate(TaskBase):
     repeat_rule: Optional[str] = None
+
 
 class TaskUpdate(BaseModel):
     content: Optional[str] = None
@@ -183,7 +259,9 @@ class TaskUpdate(BaseModel):
 
 
 class TextIngestRequest(BaseModel):
-    text: str = Field(min_length=1, description="Raw user text to parse into task drafts.")
+    text: str = Field(
+        min_length=1, description="Raw user text to parse into task drafts."
+    )
 
     @field_validator("text")
     @classmethod
@@ -192,6 +270,7 @@ class TextIngestRequest(BaseModel):
         if not stripped:
             raise ValueError("text must not be empty")
         return stripped
+
 
 class TaskResponse(TaskBase):
     id: int
@@ -202,7 +281,7 @@ class TaskResponse(TaskBase):
     labels: List[LabelResponse] = Field(default_factory=list)
     assignees: List[TaskAssigneeResponse] = Field(default_factory=list)
     reminders: List[TaskReminderResponse] = Field(default_factory=list)
-    
+
     class Config:
         from_attributes = True
 
@@ -214,22 +293,37 @@ class BackupSnapshotResponse(BaseModel):
     class Config:
         from_attributes = True
 
+
 # --- AI Integration Schemas ---
+
 
 class AIDraftTask(BaseModel):
     """
     Used by the AI to return drafted tasks.
     These are the objects the AI suggests.
     """
+
     model_config = ConfigDict(extra="ignore")
 
     content: str = Field(description="The actionable task content")
-    project_name: Optional[str] = Field(None, description="The name of the project this belongs to")
-    tags: List[str] = Field(default_factory=list, description="Any relevant labels extracted or assigned")
-    priority: Optional[int] = Field(default=None, description="Task priority from 1 to 5")
-    assignees: List[str] = Field(default_factory=list, description="Usernames assigned via @username")
-    due_at: Optional[datetime] = Field(default=None, description="Due date and time in ISO format")
-    repeat_rule: Optional[str] = Field(default=None, description="Repeat interval expression")
+    project_name: Optional[str] = Field(
+        None, description="The name of the project this belongs to"
+    )
+    tags: List[str] = Field(
+        default_factory=list, description="Any relevant labels extracted or assigned"
+    )
+    priority: Optional[int] = Field(
+        default=None, description="Task priority from 1 to 5"
+    )
+    assignees: List[str] = Field(
+        default_factory=list, description="Usernames assigned via @username"
+    )
+    due_at: Optional[datetime] = Field(
+        default=None, description="Due date and time in ISO format"
+    )
+    repeat_rule: Optional[str] = Field(
+        default=None, description="Repeat interval expression"
+    )
 
     @field_validator("content")
     @classmethod
@@ -308,14 +402,21 @@ class AIDraftTask(BaseModel):
         stripped = value.strip()
         return stripped or None
 
+
 class DraftResponse(BaseModel):
     """
     The final response model expected from the AI tool when parsing a brain dump.
     """
+
     model_config = ConfigDict(extra="ignore")
 
-    tasks: List[AIDraftTask] = Field(default_factory=list, description="A list of tasks extracted from the user's input.")
-    summary: Optional[str] = Field(None, description="A brief summary of what the AI did.")
+    tasks: List[AIDraftTask] = Field(
+        default_factory=list,
+        description="A list of tasks extracted from the user's input.",
+    )
+    summary: Optional[str] = Field(
+        None, description="A brief summary of what the AI did."
+    )
 
     @field_validator("summary")
     @classmethod
@@ -327,6 +428,7 @@ class DraftResponse(BaseModel):
 
 
 # --- Teams & Sharing Schemas ---
+
 
 class SharePermission(str, Enum):
     READ = "read"

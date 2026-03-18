@@ -87,7 +87,7 @@ export function ProjectClient({ initialProject, initialTasks = [] }: { initialPr
                 <CardContent className="p-2 pb-2">
                     <div className="flex flex-col gap-0.5">
                         {tasks.map(task => (
-                            <div key={task.id} onClick={() => setSelectedTask(task)} className="cursor-pointer" role="button" tabIndex={0}>
+                            <div key={task.id}>
                                 <TaskRow
                                     taskId={task.id}
                                     title={task.content}
@@ -95,7 +95,9 @@ export function ProjectClient({ initialProject, initialTasks = [] }: { initialPr
                                     isFavorite={task.is_favorite}
                                     dueDateStr={task.due_date}
                                     isRecurring={!!task.repeat_after}
+                                    labels={task.labels}
                                     checked={task.status === 'completed'}
+                                    onClick={() => setSelectedTask(task)}
                                     onCheckedChange={(v) => handleTaskCheck(task.id, v)}
                                     onFavorite={(favorite) => handleFavorite(task.id, favorite)}
                                 />

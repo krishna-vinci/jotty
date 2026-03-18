@@ -8,6 +8,16 @@ export interface Project {
   created_at: string
 }
 
+export interface Label {
+  id: number
+  title: string
+  description: string | null
+  hex_color: string | null
+  owner_id: number
+  created_at: string
+  updated_at: string
+}
+
 export interface Task {
   id: number
   content: string
@@ -25,6 +35,7 @@ export interface Task {
   created_at: string
   updated_at: string
   description?: string | null
+  labels?: Label[]
 }
 
 export interface DraftTask {

@@ -109,7 +109,7 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                         </h2>
                         <ul className="max-h-[440px] overflow-y-auto flex flex-col gap-0.5 m-0 p-0 list-none">
                             {sortedTasks.map(task => (
-                                <li key={task.id} onClick={() => setSelectedTask(task)}>
+                                <li key={task.id}>
                                     <TaskRow
                                         taskId={task.id}
                                         title={task.content}
@@ -117,7 +117,9 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                                         isFavorite={task.is_favorite}
                                         dueDateStr={task.due_date}
                                         isRecurring={!!task.repeat_after}
+                                        labels={task.labels}
                                         checked={task.status === 'completed'}
+                                        onClick={() => setSelectedTask(task)}
                                         onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
                                         onFavorite={(fav) => handleFavorite(task.id, fav)}
                                     />

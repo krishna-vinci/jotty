@@ -139,7 +139,7 @@ export function UpcomingClient({ initialTasks, initialProjects, timezone }: Upco
           <CardContent className="p-2">
             <div className="flex flex-col gap-0.5">
               {section.tasks.map((task) => (
-                <div key={task.id} onClick={() => setSelectedTask(task)} className="cursor-pointer" role="button" tabIndex={0}>
+                <div key={task.id}>
                   <TaskRow
                     taskId={task.id}
                     title={task.content}
@@ -147,7 +147,9 @@ export function UpcomingClient({ initialTasks, initialProjects, timezone }: Upco
                     isFavorite={task.is_favorite}
                     dueDateStr={task.due_date ?? task.start_date ?? task.end_date ?? null}
                     isRecurring={!!task.repeat_after}
+                    labels={task.labels}
                     checked={task.status === "completed"}
+                    onClick={() => setSelectedTask(task)}
                     onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
                     onFavorite={(favorite) => handleFavorite(task.id, favorite)}
                   />

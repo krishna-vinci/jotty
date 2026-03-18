@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { parseQuickAdd } from "@/lib/quick-add-parser"
 import { fetchApiClient } from "@/lib/api-client"
-import type { DraftTask, Project, Task } from "@/lib/types"
+import type { DraftTask, Label, Project, Task } from "@/lib/types"
 
 interface TaskInputProps {
   onTaskAdd: (task: Task) => void
@@ -20,6 +20,12 @@ interface TaskInputProps {
 interface DraftResponse {
   tasks?: DraftTask[]
   summary?: string | null
+}
+
+const LABEL_COLORS = ["#2563eb", "#0891b2", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#db2777"]
+
+function getRandomLabelColor() {
+  return LABEL_COLORS[Math.floor(Math.random() * LABEL_COLORS.length)]
 }
 
 export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: TaskInputProps) {
@@ -41,6 +47,71 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
   const resetDrafts = () => {
     setDraftTasks([])
     setDraftSummary(null)
+  }
+
+  const ensureLabelsExist = async (labelTitles: string[]) => {
+    const uniqueTitles = [...new Set(labelTitles.map((title) => title.trim()).filter(Boolean))]
+    if (uniqueTitles.length === 0) {
+      return [] as Label[]
+    }
+
+    const labelsResponse = await fetchApiClient("/v1/labels")
+    if (!labelsResponse.ok) {
+      throw new Error(await labelsResponse.text())
+    }
+
+    const existingLabels = (await labelsResponse.json()) as Label[]
+    const resolvedLabels: Label[] = []
+
+    for (const title of uniqueTitles) {
+      const existingLabel = existingLabels.find((label) => label.title.toLowerCase() === title.toLowerCase())
+      if (existingLabel) {
+        resolvedLabels.push(existingLabel)
+        continue
+      }
+
+      const createLabelResponse = await fetchApiClient("/v1/labels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, hex_color: getRandomLabelColor() }),
+      })
+
+      if (!createLabelResponse.ok) {
+        throw new Error(await createLabelResponse.text())
+      }
+
+      resolvedLabels.push((await createLabelResponse.json()) as Label)
+    }
+
+    return resolvedLabels
+  }
+
+  const addLabelsToTask = async (taskId: number, labelTitles: string[]) => {
+    const labels = await ensureLabelsExist(labelTitles)
+    let latestTask: Task | null = null
+
+    for (const label of labels) {
+      const response = await fetchApiClient(`/v1/tasks/${taskId}/labels?label_id=${label.id}`, {
+        method: "POST",
+      })
+
+      if (!response.ok) {
+        throw new Error(await response.text())
+      }
+
+      latestTask = (await response.json()) as Task
+    }
+
+    return latestTask
+  }
+
+  const refreshTask = async (taskId: number) => {
+    const response = await fetchApiClient(`/v1/tasks/${taskId}`)
+    if (!response.ok) {
+      throw new Error(await response.text())
+    }
+
+    return (await response.json()) as Task
   }
 
   const createTask = async (payload: {
@@ -69,7 +140,19 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
       throw new Error(await response.text())
     }
 
-    return (await response.json()) as Task
+    const task = (await response.json()) as Task
+
+    try {
+      const labeledTask = await addLabelsToTask(task.id, payload.tags ?? [])
+      return labeledTask ?? task
+    } catch (labelError) {
+      setError(labelError instanceof Error ? `Task created, but labels could not be attached: ${labelError.message}` : "Task created, but labels could not be attached")
+      try {
+        return await refreshTask(task.id)
+      } catch {
+        return task
+      }
+    }
   }
 
   const showDrafts = (data: DraftResponse) => {
