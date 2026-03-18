@@ -6,7 +6,7 @@ This file contains technical context and strict operational rules for AI agents 
 - **Docker Only**: The entire application stack (Frontend, Backend, Database) runs inside Docker containers.
 - **Services**:
   - `backend`: FastAPI (Python 3.11)
-  - `frontend`: SvelteKit (Node 20)
+  - `frontend`: Next.js (Node 20)
   - `db`: PostgreSQL 15
 
 ## 2. Configuration & Ports
@@ -32,14 +32,13 @@ This file contains technical context and strict operational rules for AI agents 
   - To run commands inside a container (e.g., database migrations, package installation), use `docker exec`.
   - Example: `docker compose exec backend python scripts/migrate.py`
 
-## 5. Frontend Guidelines (SvelteKit)
-- **UI Framework**: **shadcn-svelte**
+## 5. Frontend Guidelines (Next.js)
+- **UI Framework**: **shadcn/ui**
 - **Component Usage**:
-  - We leverage `shadcn-svelte` components.
-  - **DIRECTIVE**: When adding or modifying UI components, you **MUST use the `shadcn-ui-svelte` MCP server** if available.
+  - We leverage `shadcn/ui` components.
   - **Workflow**:
-    1.  Use `shadcn-ui-svelte` -> `list_components` to check availability.
-    2.  Use `shadcn-ui-svelte` -> `get_component` / `get_component_demo` to understand the component's structure and usage pattern before implementing.
+    1.  Reuse existing `frontend-next/src/components/ui/*` primitives when possible.
+    2.  Follow existing component patterns in `frontend-next` before introducing new UI abstractions.
   - **Do NOT** attempt to reverse-engineer or guess the implementation of standard components. Use the tools provided to ensure consistency.
 
 ## 6. Database
