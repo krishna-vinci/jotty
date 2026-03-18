@@ -213,6 +213,7 @@ export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClient
                               dueDateStr={task.due_date}
                               isRecurring={!!task.repeat_after}
                               labels={task.labels}
+                              editHref={`/tasks/${task.id}`}
                               checked={task.status === "completed"}
                               onClick={() => setSelectedTask(task)}
                               onCheckedChange={(checked) => void handleTaskCheck(task.id, checked)}

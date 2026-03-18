@@ -18,6 +18,14 @@ export interface Label {
   updated_at: string
 }
 
+export interface TaskReminder {
+  id: number
+  task_id: number
+  reminder: string
+  relative_period: number | null
+  relative_to: string | null
+}
+
 export interface Task {
   id: number
   content: string
@@ -35,7 +43,9 @@ export interface Task {
   created_at: string
   updated_at: string
   description?: string | null
+  is_subscribed?: boolean
   labels?: Label[]
+  reminders?: TaskReminder[]
 }
 
 export interface DraftTask {

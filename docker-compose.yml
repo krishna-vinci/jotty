@@ -1,5 +1,3 @@
-version: '3.8'
-
 # This Docker Compose file is designed to work with a .env file.
 # The deploy_improved.sh script generates this .env file automatically.
 

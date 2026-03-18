@@ -18,6 +18,7 @@ from backend.models import (
     TaskLabel,
     TaskAssignee,
     TaskReminder,
+    TaskSubscription,
 )
 from backend.schemas import (
     TaskCreate,
@@ -46,6 +47,7 @@ from backend.schemas import (
     TaskReminderCreate,
     TaskReminderResponse,
     TaskReminderUpdate,
+    TaskSubscriptionResponse,
 )
 from backend.services.ai_service import parse_brain_dump, transcribe_audio
 from backend.services.auth_service import get_current_user
@@ -91,13 +93,14 @@ async def _get_or_create_inbox_project(db: AsyncSession, current_user: User) -> 
     return inbox_project
 
 
-async def _get_task_response(task_id: int, db: AsyncSession):
+async def _get_task_response(task_id: int, db: AsyncSession, current_user: User):
     query = (
         select(Task)
         .options(
             selectinload(Task.labels).selectinload(TaskLabel.label),
             selectinload(Task.assignees),
             selectinload(Task.reminders),
+            selectinload(Task.subscriptions),
         )
         .where(Task.id == task_id)
     )
@@ -111,6 +114,9 @@ async def _get_task_response(task_id: int, db: AsyncSession):
     task_dict["assignees"] = list(task.assignees)
     task_dict["reminders"] = list(task.reminders)
     task_dict["repeat_rule"] = format_repeat_rule(task.repeat_after, task.repeat_mode)
+    task_dict["is_subscribed"] = any(
+        subscription.user_id == current_user.id for subscription in task.subscriptions
+    )
     return task_dict
 
 
@@ -130,6 +136,7 @@ async def get_tasks(
         selectinload(Task.labels).selectinload(TaskLabel.label),
         selectinload(Task.assignees),
         selectinload(Task.reminders),
+        selectinload(Task.subscriptions),
     )
     query = query.where(Task.owner_id == current_user.id)
     if favorite:
@@ -145,6 +152,9 @@ async def get_tasks(
         task_dict["assignees"] = list(t.assignees)
         task_dict["reminders"] = list(t.reminders)
         task_dict["repeat_rule"] = format_repeat_rule(t.repeat_after, t.repeat_mode)
+        task_dict["is_subscribed"] = any(
+            subscription.user_id == current_user.id for subscription in t.subscriptions
+        )
         tasks.append(task_dict)
 
     return tasks
@@ -162,7 +172,7 @@ async def get_task(
     if not result.first():
         raise HTTPException(status_code=404, detail="Task not found")
 
-    task = await _get_task_response(task_id, db)
+    task = await _get_task_response(task_id, db, current_user)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
@@ -202,7 +212,7 @@ async def create_task(
     db.add(db_task)
     await db.commit()
     await db.refresh(db_task)
-    return await _get_task_response(db_task.id, db)
+    return await _get_task_response(db_task.id, db, current_user)
 
 
 @router.patch("/tasks/{task_id}", response_model=TaskResponse)
@@ -246,7 +256,7 @@ async def update_task(
 
     await db.commit()
     await db.refresh(db_task)
-    return await _get_task_response(db_task.id, db)
+    return await _get_task_response(db_task.id, db, current_user)
 
 
 @router.delete("/tasks/{task_id}")
@@ -372,6 +382,7 @@ async def add_task_label(
             selectinload(Task.labels).selectinload(TaskLabel.label),
             selectinload(Task.assignees),
             selectinload(Task.reminders),
+            selectinload(Task.subscriptions),
         )
         .where(Task.id == task_id)
     )
@@ -379,6 +390,12 @@ async def add_task_label(
     t = result.scalars().first()
     task_dict = t.__dict__.copy()
     task_dict["labels"] = [tl.label for tl in t.labels if tl.label]
+    task_dict["assignees"] = list(t.assignees)
+    task_dict["reminders"] = list(t.reminders)
+    task_dict["repeat_rule"] = format_repeat_rule(t.repeat_after, t.repeat_mode)
+    task_dict["is_subscribed"] = any(
+        subscription.user_id == current_user.id for subscription in t.subscriptions
+    )
     return task_dict
 
 
@@ -466,7 +483,9 @@ async def create_task_reminder(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    task_result = await db.execute(select(Task).where(Task.id == task_id))
+    task_result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
     if not task_result.scalars().first():
         raise HTTPException(status_code=404, detail="Task not found")
 
@@ -483,6 +502,12 @@ async def get_task_reminders(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    task_result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
+    if not task_result.scalars().first():
+        raise HTTPException(status_code=404, detail="Task not found")
+
     result = await db.execute(
         select(TaskReminder).where(TaskReminder.task_id == task_id)
     )
@@ -497,7 +522,9 @@ async def update_task_reminder(
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(TaskReminder).where(TaskReminder.id == reminder_id)
+        select(TaskReminder)
+        .join(Task, Task.id == TaskReminder.task_id)
+        .where(TaskReminder.id == reminder_id, Task.owner_id == current_user.id)
     )
     db_reminder = result.scalars().first()
     if not db_reminder:
@@ -519,7 +546,9 @@ async def delete_task_reminder(
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(TaskReminder).where(TaskReminder.id == reminder_id)
+        select(TaskReminder)
+        .join(Task, Task.id == TaskReminder.task_id)
+        .where(TaskReminder.id == reminder_id, Task.owner_id == current_user.id)
     )
     db_reminder = result.scalars().first()
     if not db_reminder:
@@ -528,6 +557,58 @@ async def delete_task_reminder(
     await db.delete(db_reminder)
     await db.commit()
     return {"ok": True}
+
+
+@router.post("/tasks/{task_id}/subscription", response_model=TaskSubscriptionResponse)
+async def subscribe_to_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task_result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
+    if not task_result.scalars().first():
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    existing = await db.execute(
+        select(TaskSubscription).where(
+            TaskSubscription.task_id == task_id,
+            TaskSubscription.user_id == current_user.id,
+        )
+    )
+    if not existing.scalars().first():
+        db_subscription = TaskSubscription(task_id=task_id, user_id=current_user.id)
+        db.add(db_subscription)
+        await db.commit()
+
+    return {"subscribed": True}
+
+
+@router.delete("/tasks/{task_id}/subscription", response_model=TaskSubscriptionResponse)
+async def unsubscribe_from_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task_result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
+    if not task_result.scalars().first():
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    result = await db.execute(
+        select(TaskSubscription).where(
+            TaskSubscription.task_id == task_id,
+            TaskSubscription.user_id == current_user.id,
+        )
+    )
+    db_subscription = result.scalars().first()
+    if db_subscription:
+        await db.delete(db_subscription)
+        await db.commit()
+
+    return {"subscribed": False}
 
 
 # ---------------------------------------------------------------------------

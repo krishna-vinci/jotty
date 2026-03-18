@@ -145,10 +145,11 @@ export function UpcomingClient({ initialTasks, initialProjects, timezone }: Upco
                     title={task.content}
                     projectName={task.project_id ? projectNames.get(task.project_id) ?? "Inbox" : "Inbox"}
                     isFavorite={task.is_favorite}
-                    dueDateStr={task.due_date ?? task.start_date ?? task.end_date ?? null}
-                    isRecurring={!!task.repeat_after}
-                    labels={task.labels}
-                    checked={task.status === "completed"}
+                     dueDateStr={task.due_date ?? task.start_date ?? task.end_date ?? null}
+                     isRecurring={!!task.repeat_after}
+                     labels={task.labels}
+                     editHref={`/tasks/${task.id}`}
+                     checked={task.status === "completed"}
                     onClick={() => setSelectedTask(task)}
                     onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
                     onFavorite={(favorite) => handleFavorite(task.id, favorite)}

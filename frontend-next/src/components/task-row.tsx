@@ -1,12 +1,14 @@
 "use client"
 
+import Link from "next/link"
+
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { LabelBadge } from "@/components/label-badge"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { formatDateInTimeZone } from "@/lib/timezone"
 import type { Label } from "@/lib/types"
-import { Repeat, Star } from "lucide-react"
+import { PenSquare, Repeat, Star } from "lucide-react"
 
 interface TaskRowProps {
   taskId: number
@@ -21,6 +23,7 @@ interface TaskRowProps {
   onClick?: () => void
   labels?: Label[]
   projectColor?: string
+  editHref?: string
 }
 
 export function TaskRow({
@@ -35,6 +38,7 @@ export function TaskRow({
   dueDateStr,
   isRecurring,
   labels,
+  editHref,
 }: TaskRowProps) {
   const { timezone } = useUserPreferences()
   const isCompleted = checked
@@ -116,25 +120,37 @@ export function TaskRow({
           ) : null}
         </div>
 
-        {/* Star */}
-        {onFavorite && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onFavorite(!isFavorite)
-            }}
-            aria-label="Toggle star"
-            className={cn(
-              "shrink-0 flex items-center p-0.5 border-none bg-transparent cursor-pointer transition-all duration-150",
-              isFavorite
-                ? "text-amber-500 opacity-100"
-                : "text-muted-foreground/70 opacity-60 hover:opacity-100"
-            )}
-          >
-            <Star size={14} fill={isFavorite ? "currentColor" : "none"} strokeWidth={1.8} />
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {editHref ? (
+            <Link
+              href={editHref}
+              onClick={(event) => event.stopPropagation()}
+              aria-label="Open full task editor"
+              className="flex items-center rounded-md p-1 text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <PenSquare size={14} strokeWidth={1.8} />
+            </Link>
+          ) : null}
+
+          {onFavorite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onFavorite(!isFavorite)
+              }}
+              aria-label="Toggle star"
+              className={cn(
+                "shrink-0 flex items-center rounded-md p-1 border-none bg-transparent cursor-pointer transition-all duration-150",
+                isFavorite
+                  ? "text-amber-500 opacity-100"
+                  : "text-muted-foreground/70 opacity-60 hover:bg-accent hover:opacity-100"
+              )}
+            >
+              <Star size={14} fill={isFavorite ? "currentColor" : "none"} strokeWidth={1.8} />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

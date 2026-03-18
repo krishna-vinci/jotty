@@ -200,6 +200,7 @@ class TaskReminderResponse(TaskReminderBase):
 
 class TaskBase(BaseModel):
     content: str
+    description: Optional[str] = None
     status: TaskStatus = TaskStatus.PENDING
     project_id: Optional[int] = None
     tags: List[str] = Field(default_factory=list)
@@ -224,6 +225,18 @@ class TaskBase(BaseModel):
             return value.astimezone(timezone.utc).replace(tzinfo=None)
         return value
 
+    @field_validator("description")
+    @classmethod
+    def normalize_task_description(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        plain_text = re.sub(r"<[^>]+>", " ", stripped)
+        plain_text = plain_text.replace("&nbsp;", " ")
+        if not plain_text.strip():
+            return None
+        return stripped or None
+
 
 class TaskCreate(TaskBase):
     repeat_rule: Optional[str] = None
@@ -231,6 +244,7 @@ class TaskCreate(TaskBase):
 
 class TaskUpdate(BaseModel):
     content: Optional[str] = None
+    description: Optional[str] = None
     status: Optional[TaskStatus] = None
     project_id: Optional[int] = None
     tags: Optional[List[str]] = None
@@ -257,6 +271,15 @@ class TaskUpdate(BaseModel):
             return value.astimezone(timezone.utc).replace(tzinfo=None)
         return value
 
+    @field_validator("description")
+    @classmethod
+    def normalize_optional_task_description(cls, value: Optional[str]) -> Optional[str]:
+        return TaskBase.normalize_task_description(value)
+
+
+class TaskSubscriptionResponse(BaseModel):
+    subscribed: bool
+
 
 class TextIngestRequest(BaseModel):
     text: str = Field(
@@ -275,6 +298,7 @@ class TextIngestRequest(BaseModel):
 class TaskResponse(TaskBase):
     id: int
     is_favorite: bool = False
+    is_subscribed: bool = False
     repeat_rule: Optional[str] = None
     created_at: datetime
     updated_at: datetime

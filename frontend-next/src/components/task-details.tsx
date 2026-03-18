@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
-import { CalendarClock, Repeat, Tags, Trash2 } from "lucide-react"
+import { CalendarClock, PenSquare, Repeat, Tags, Trash2 } from "lucide-react"
 
 import { fetchApiClient } from "@/lib/api-client"
 import { useUserPreferences } from "@/components/user-preferences-provider"
@@ -13,6 +13,14 @@ import type { Label, Task } from "@/lib/types"
 import { formatRepeatRule } from "@/lib/task-schedule"
 import { fromDateTimeLocal, toDateTimeLocal } from "@/lib/timezone"
 import { Input } from "./ui/input"
+
+function stripHtml(html: string | null | undefined) {
+  if (!html) {
+    return ""
+  }
+
+  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+}
 
 interface TaskDetailsProps {
   task: Task | null
@@ -86,6 +94,8 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
   if (!task || !editableTask) {
     return null
   }
+
+  const notePreview = stripHtml(editableTask.description).slice(0, 180)
 
   const handleFieldChange = <K extends keyof Task>(field: K, value: Task[K]) => {
     setEditableTask((current) => (current ? { ...current, [field]: value } : current))
@@ -237,8 +247,18 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
             </div>
           </div>
 
-          <div className="rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">
-            Task notes are not available in this build yet.
+          <div className="rounded-xl border bg-muted/20 px-4 py-4 text-sm text-muted-foreground">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="font-medium text-foreground">Notes</p>
+                <p>{notePreview || "No notes yet."}</p>
+              </div>
+              <Button asChild variant="ghost" size="icon" className="shrink-0">
+                <Link href={`/tasks/${task.id}`} aria-label="Open full editor">
+                  <PenSquare className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
           </div>
 
           <div className="grid gap-4 rounded-lg border bg-muted/20 p-4 md:grid-cols-2">
@@ -263,7 +283,6 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
                 value={editableTask.repeat_rule ?? formatRepeatRule(editableTask.repeat_after) ?? ""}
                 onChange={(event) => handleFieldChange("repeat_rule", event.target.value || null)}
               />
-              <p className="text-xs text-muted-foreground">Supported: every day, every week, every 2 weeks, every month, every year.</p>
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium">Start date</label>
@@ -305,9 +324,7 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
                     </button>
                   ))}
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">No labels yet on this task.</p>
-              )}
+              ) : null}
 
               <div className="flex gap-2">
                 <Input
@@ -334,7 +351,6 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
                     </button>
                   )
                 })}
-                {!labelsLoading && filteredLabels.length === 0 ? <p className="text-sm text-muted-foreground">No matching labels.</p> : null}
               </div>
             </div>
           </div>

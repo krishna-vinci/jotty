@@ -127,3 +127,96 @@
     @apply font-sans;
   }
 }
+
+@layer components {
+  .task-notes-editor__content .ProseMirror,
+  .task-notes-editor .tiptap {
+    min-height: 240px;
+    padding: 0.75rem 1rem;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--foreground);
+    white-space: pre-wrap;
+  }
+
+  .task-notes-editor__content .ProseMirror:focus,
+  .task-notes-editor .tiptap:focus {
+    outline: none;
+  }
+
+  .task-notes-editor__content .ProseMirror p,
+  .task-notes-editor .tiptap p {
+    margin: 0.5rem 0;
+  }
+
+  .task-notes-editor__content .ProseMirror h2,
+  .task-notes-editor .tiptap h2 {
+    margin: 1rem 0 0.5rem;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .task-notes-editor__content .ProseMirror h1,
+  .task-notes-editor .tiptap h1 {
+    margin: 1rem 0 0.5rem;
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .task-notes-editor__content .ProseMirror h3,
+  .task-notes-editor .tiptap h3 {
+    margin: 0.875rem 0 0.5rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .task-notes-editor__content .ProseMirror ul,
+  .task-notes-editor__content .ProseMirror ol,
+  .task-notes-editor .tiptap ul,
+  .task-notes-editor .tiptap ol {
+    margin: 0.5rem 0;
+    padding-left: 1.5rem;
+  }
+
+  .task-notes-editor__content .ProseMirror ul,
+  .task-notes-editor .tiptap ul {
+    list-style: disc;
+  }
+
+  .task-notes-editor__content .ProseMirror ol,
+  .task-notes-editor .tiptap ol {
+    list-style: decimal;
+  }
+
+  .task-notes-editor__content .ProseMirror li,
+  .task-notes-editor .tiptap li {
+    margin: 0.25rem 0;
+  }
+
+  .task-notes-editor__content .ProseMirror a,
+  .task-notes-editor .tiptap a {
+    color: rgb(37 99 235);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .task-notes-editor__content .ProseMirror blockquote,
+  .task-notes-editor .tiptap blockquote {
+    margin: 0.75rem 0;
+    border-left: 2px solid var(--border);
+    padding-left: 1rem;
+    color: var(--muted-foreground);
+  }
+
+  .task-notes-editor__content .ProseMirror p.is-editor-empty:first-child::before,
+  .task-notes-editor .tiptap p.is-editor-empty:first-child::before {
+    pointer-events: none;
+    float: left;
+    height: 0;
+    color: var(--muted-foreground);
+    content: attr(data-placeholder);
+  }
+}

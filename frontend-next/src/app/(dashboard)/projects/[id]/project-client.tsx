@@ -93,10 +93,11 @@ export function ProjectClient({ initialProject, initialTasks = [] }: { initialPr
                                     title={task.content}
                                     projectName={null}
                                     isFavorite={task.is_favorite}
-                                    dueDateStr={task.due_date}
-                                    isRecurring={!!task.repeat_after}
-                                    labels={task.labels}
-                                    checked={task.status === 'completed'}
+                                     dueDateStr={task.due_date}
+                                     isRecurring={!!task.repeat_after}
+                                     labels={task.labels}
+                                     editHref={`/tasks/${task.id}`}
+                                     checked={task.status === 'completed'}
                                     onClick={() => setSelectedTask(task)}
                                     onCheckedChange={(v) => handleTaskCheck(task.id, v)}
                                     onFavorite={(favorite) => handleFavorite(task.id, favorite)}

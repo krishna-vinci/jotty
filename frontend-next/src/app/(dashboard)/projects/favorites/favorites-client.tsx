@@ -74,10 +74,11 @@ export function FavoritesClient({ initialTasks, initialProjects }: { initialTask
                             title={task.content}
                             projectName={initialProjects.find(p => p.id === task.project_id)?.name ?? 'Inbox'}
                             isFavorite={task.is_favorite}
-                            dueDateStr={task.due_date}
-                            isRecurring={!!task.repeat_after}
-                            labels={task.labels}
-                            checked={task.status === 'completed'}
+                                dueDateStr={task.due_date}
+                                isRecurring={!!task.repeat_after}
+                                labels={task.labels}
+                                editHref={`/tasks/${task.id}`}
+                                checked={task.status === 'completed'}
                             onClick={() => setSelectedTask(task)}
                             onCheckedChange={(v) => handleTaskCheck(task.id, v)}
                             onFavorite={(v) => handleFavorite(task.id, v)}

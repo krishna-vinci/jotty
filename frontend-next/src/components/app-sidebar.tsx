@@ -71,11 +71,20 @@ export function AppSidebar() {
     <Sidebar className="border-r">
       <SidebarContent className="pt-4">
         <SidebarGroup>
+          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {navMain.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton isActive={pathname === item.url} render={<Link href={item.url}><item.icon className="h-4 w-4" /><span>{item.title}</span></Link>} />
+                  <SidebarMenuButton
+                    isActive={pathname === item.url || pathname.startsWith(`${item.url}/`)}
+                    render={
+                      <Link href={item.url}>
+                        <item.icon className="h-4 w-4" />
+                        <span>{item.title}</span>
+                      </Link>
+                    }
+                  />
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>

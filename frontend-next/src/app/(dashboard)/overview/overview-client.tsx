@@ -115,10 +115,11 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                                         title={task.content}
                                         projectName={projects.find(p => p.id === task.project_id)?.name ?? null}
                                         isFavorite={task.is_favorite}
-                                        dueDateStr={task.due_date}
-                                        isRecurring={!!task.repeat_after}
-                                        labels={task.labels}
-                                        checked={task.status === 'completed'}
+                                         dueDateStr={task.due_date}
+                                         isRecurring={!!task.repeat_after}
+                                         labels={task.labels}
+                                         editHref={`/tasks/${task.id}`}
+                                         checked={task.status === 'completed'}
                                         onClick={() => setSelectedTask(task)}
                                         onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
                                         onFavorite={(fav) => handleFavorite(task.id, fav)}

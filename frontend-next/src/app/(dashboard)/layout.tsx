@@ -1,5 +1,6 @@
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
+import { DashboardTopNav } from "@/components/dashboard-top-nav"
 import { Header } from "@/components/header"
 import { UserPreferencesProvider } from "@/components/user-preferences-provider"
 import { fetchApiServer } from "@/lib/api-server"
@@ -30,6 +31,7 @@ export default async function DashboardLayout({
           <div className="flex flex-1 overflow-hidden relative">
             <AppSidebar />
             <SidebarInset className="flex-1 overflow-y-auto overflow-x-hidden">
+              <DashboardTopNav />
               <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 sm:p-6 md:p-8">
                 {children}
               </div>
