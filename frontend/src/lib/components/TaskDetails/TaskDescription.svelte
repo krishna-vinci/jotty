@@ -1,19 +1,23 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import { Textarea } from '$lib/components/ui/textarea';
   import { Button } from '$lib/components/ui/button';
   import { FileText, X, Check } from 'lucide-svelte';
 
-  export let description: string | undefined;
-  const dispatch = createEventDispatcher();
+  let { description, onUpdate }: { description?: string, onUpdate?: (detail: { description: string }) => void } = $props();
 
-  let isEditing = false;
-  let editedDescription = description || '';
+  let isEditing = $state(false);
+  let editedDescription = $state(description || '');
+
+  $effect(() => {
+    if (!isEditing) {
+      editedDescription = description || '';
+    }
+  });
 
   function save() {
     isEditing = false;
     if (editedDescription !== description) {
-      dispatch('update', { description: editedDescription });
+      if (onUpdate) onUpdate({ description: editedDescription });
     }
   }
 

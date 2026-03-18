@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import TaskTitle from './TaskTitle.svelte';
   import TaskDescription from './TaskDescription.svelte';
   import TaskDatePicker from './TaskDatePicker.svelte';
@@ -11,39 +10,61 @@
   import { CheckSquare, Trash2, ArrowRight } from 'lucide-svelte';
 
   // Task data structure coming from parent
-  export let task: any = {};
-  export let allLabels: any[] = [];
-  export let allUsers: any[] = [];
-
-  const dispatch = createEventDispatcher();
+  let { 
+    task = {}, 
+    allLabels = [], 
+    allUsers = [],
+    onUpdate,
+    onAddLabel,
+    onRemoveLabel,
+    onAddAssignee,
+    onRemoveAssignee,
+    onAddReminder,
+    onRemoveReminder,
+    onDelete,
+    onClose
+  }: {
+    task?: any;
+    allLabels?: any[];
+    allUsers?: any[];
+    onUpdate?: (updatedTask: any) => void;
+    onAddLabel?: (detail: { labelId: number }) => void;
+    onRemoveLabel?: (detail: { labelId: number }) => void;
+    onAddAssignee?: (detail: { userId: number }) => void;
+    onRemoveAssignee?: (detail: { userId: number }) => void;
+    onAddReminder?: (detail: { reminder: string }) => void;
+    onRemoveReminder?: (detail: { reminderId: number }) => void;
+    onDelete?: () => void;
+    onClose?: () => void;
+  } = $props();
 
   function updateTask(field: string, value: any) {
     const updatedTask = { ...task, [field]: value };
-    dispatch('update', updatedTask);
+    if (onUpdate) onUpdate(updatedTask);
   }
 
-  function handleLabelAdd(e: CustomEvent) {
-    dispatch('addLabel', e.detail);
+  function handleLabelAdd(detail: { labelId: number }) {
+    if (onAddLabel) onAddLabel(detail);
   }
 
-  function handleLabelRemove(e: CustomEvent) {
-    dispatch('removeLabel', e.detail);
+  function handleLabelRemove(detail: { labelId: number }) {
+    if (onRemoveLabel) onRemoveLabel(detail);
   }
 
-  function handleAssigneeAdd(e: CustomEvent) {
-    dispatch('addAssignee', e.detail);
+  function handleAssigneeAdd(detail: { userId: number }) {
+    if (onAddAssignee) onAddAssignee(detail);
   }
 
-  function handleAssigneeRemove(e: CustomEvent) {
-    dispatch('removeAssignee', e.detail);
+  function handleAssigneeRemove(detail: { userId: number }) {
+    if (onRemoveAssignee) onRemoveAssignee(detail);
   }
 
-  function handleReminderAdd(e: CustomEvent) {
-    dispatch('addReminder', e.detail);
+  function handleReminderAdd(detail: { reminder: string }) {
+    if (onAddReminder) onAddReminder(detail);
   }
 
-  function handleReminderRemove(e: CustomEvent) {
-    dispatch('removeReminder', e.detail);
+  function handleReminderRemove(detail: { reminderId: number }) {
+    if (onRemoveReminder) onRemoveReminder(detail);
   }
 
   function toggleStatus() {
@@ -54,67 +75,67 @@
 
 <div class="flex flex-col h-full w-full bg-transparent text-card-foreground">
   <!-- Header Actions -->
-  <div class="flex items-start justify-between px-5 pt-5 pb-3">
+  <div class="flex items-start justify-between px-6 pt-6 pb-3">
     <div class="flex-1 mr-4">
-      <div class="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-1">
+      <div class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
         Inbox
       </div>
-      <div class="space-y-1">
+      <div class="-ml-3">
         <TaskTitle 
           title={task.content || 'Untitled Task'} 
-          on:update={(e) => updateTask('content', e.detail.title)} 
+          onUpdate={(detail) => updateTask('content', detail.title)} 
         />
       </div>
     </div>
-    <div class="flex items-center gap-1.5 flex-shrink-0">
+    <div class="flex items-center gap-2 flex-shrink-0 mt-1">
       <Button 
         variant={task.status === 'completed' ? 'default' : 'default'} 
         size="sm"
         onclick={toggleStatus}
-        class={task.status === 'completed' ? 'bg-green-600 hover:bg-green-700 text-white rounded-md' : 'bg-blue-600 hover:bg-blue-700 text-white rounded-md'}
+        class={task.status === 'completed' ? 'bg-green-600 hover:bg-green-700 text-white rounded-md h-8 px-3' : 'bg-blue-600 hover:bg-blue-700 text-white rounded-md h-8 px-3'}
       >
-        <CheckSquare class="h-3.5 w-3.5 mr-1.5" />
+        <CheckSquare class="h-4 w-4 mr-2" />
         {task.status === 'completed' ? 'Completed' : 'Mark complete'}
       </Button>
-      <Button variant="outline" size="icon" class="h-8 w-8 rounded-md border-border/50 text-muted-foreground hover:text-foreground" onclick={() => dispatch('delete')}>
-        <Trash2 class="h-3.5 w-3.5" />
+      <Button variant="ghost" size="icon" class="h-8 w-8 rounded-md text-muted-foreground hover:bg-muted" onclick={() => onDelete && onDelete()}>
+        <Trash2 class="h-4 w-4" />
       </Button>
-      <Button variant="outline" size="icon" class="h-8 w-8 rounded-md border-border/50 text-muted-foreground hover:text-foreground" onclick={() => dispatch('close')}>
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="1" y1="1" x2="13" y2="13"/><line x1="13" y1="1" x2="1" y2="13"/></svg>
+      <Button variant="ghost" size="icon" class="h-8 w-8 rounded-md text-muted-foreground hover:bg-muted" onclick={() => onClose && onClose()}>
+        <svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="1" y1="1" x2="13" y2="13"/><line x1="13" y1="1" x2="1" y2="13"/></svg>
       </Button>
     </div>
   </div>
 
   <!-- Scrollable Content -->
   <!-- Tabs -->
-  <div class="flex gap-4 border-b border-border/40 px-5 pt-2">
-    <button class="text-sm font-medium text-foreground border-b-2 border-foreground pb-2 -mb-[1px]">Details</button>
-    <button class="text-sm font-medium text-muted-foreground pb-2 hover:text-foreground transition-colors -mb-[1px]">Description</button>
-    <button class="text-sm font-medium text-muted-foreground pb-2 hover:text-foreground transition-colors -mb-[1px]">Activity</button>
+  <div class="flex gap-6 border-b border-border/40 px-6 pt-1">
+    <button class="text-[13px] font-medium text-foreground border-b-2 border-foreground pb-2.5 -mb-[1px]">Details</button>
+    <button class="text-[13px] font-medium text-muted-foreground pb-2.5 hover:text-foreground transition-colors -mb-[1px]">Description</button>
+    <button class="text-[13px] font-medium text-muted-foreground pb-2.5 hover:text-foreground transition-colors -mb-[1px]">Activity</button>
   </div>
 
   <!-- Scrollable Content -->
-  <div class="flex-1 overflow-y-auto p-5 pt-4 space-y-6">
+  <div class="flex-1 overflow-y-auto p-6 pt-5 space-y-6">
     
     <div class="grid gap-4">
       <TaskLabelManager 
         taskLabels={task.labels || []} 
         {allLabels}
-        on:add={handleLabelAdd}
-        on:remove={handleLabelRemove}
+        onAdd={handleLabelAdd}
+        onRemove={handleLabelRemove}
       />
       
       <TaskAssigneeManager 
         taskAssignees={task.assignees || []} 
         {allUsers}
-        on:add={handleAssigneeAdd}
-        on:remove={handleAssigneeRemove}
+        onAdd={handleAssigneeAdd}
+        onRemove={handleAssigneeRemove}
       />
       
       <TaskReminderManager 
         reminders={task.reminders || []}
-        on:add={handleReminderAdd}
-        on:remove={handleReminderRemove}
+        onAdd={handleReminderAdd}
+        onRemove={handleReminderRemove}
       />
       
       <Separator class="my-2" />
@@ -123,17 +144,17 @@
         <TaskDatePicker 
           label="Due Date" 
           dateStr={task.due_date} 
-          on:update={(e) => updateTask('due_date', e.detail.date)}
+          onUpdate={(detail) => updateTask('due_date', detail.date)}
         />
         <TaskDatePicker 
           label="Start Date" 
           dateStr={task.start_date} 
-          on:update={(e) => updateTask('start_date', e.detail.date)}
+          onUpdate={(detail) => updateTask('start_date', detail.date)}
         />
         <TaskDatePicker 
           label="End Date" 
           dateStr={task.end_date} 
-          on:update={(e) => updateTask('end_date', e.detail.date)}
+          onUpdate={(detail) => updateTask('end_date', detail.date)}
         />
       </div>
     </div>
@@ -144,7 +165,7 @@
          you might want to add it to backend if needed, or map it to a specific field -->
     <TaskDescription 
       description={task.description || ''} 
-      on:update={(e) => updateTask('description', e.detail.description)} 
+      onUpdate={(detail) => updateTask('description', detail.description)} 
     />
     
     <div class="h-4 border-t border-border/40 w-full mt-4 pt-4 flex items-center justify-center">

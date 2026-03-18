@@ -293,26 +293,26 @@
 </script>
 
 <Dialog.Root bind:open={isTaskDetailsOpen}>
-	<Dialog.Content class="w-full max-w-[560px] p-0 border border-border shadow-lg overflow-hidden bg-card" style="border-radius: var(--radius);">
-		<Dialog.Title class="sr-only">Task Details</Dialog.Title>
+	<Dialog.Content class="max-w-[560px] p-0 gap-0">
+		<Dialog.Title class="sr-only">{selectedTask?.content ?? 'Task details'}</Dialog.Title>
 		{#if selectedTask}
-			<TaskDetails
-				task={selectedTask}
-				{allLabels}
-				{allUsers}
-				on:update={(e: any) => handleTaskUpdate(e.detail)}
-				on:addLabel={handleAddLabel}
-				on:removeLabel={handleRemoveLabel}
-				on:addAssignee={handleAddAssignee}
-				on:removeAssignee={handleRemoveAssignee}
-				on:addReminder={handleAddReminder}
-				on:removeReminder={handleRemoveReminder}
-				on:close={() => isTaskDetailsOpen = false}
-				on:delete={() => {
-					handleTaskDelete(selectedTask.id);
-					isTaskDetailsOpen = false;
-				}}
-			/>
+				<TaskDetails
+					task={selectedTask}
+					{allLabels}
+					{allUsers}
+					onUpdate={handleTaskUpdate}
+					onAddLabel={(detail) => handleAddLabel(new CustomEvent('addLabel', { detail }))}
+					onRemoveLabel={(detail) => handleRemoveLabel(new CustomEvent('removeLabel', { detail }))}
+					onAddAssignee={(detail) => handleAddAssignee(new CustomEvent('addAssignee', { detail }))}
+					onRemoveAssignee={(detail) => handleRemoveAssignee(new CustomEvent('removeAssignee', { detail }))}
+					onAddReminder={(detail) => handleAddReminder(new CustomEvent('addReminder', { detail }))}
+					onRemoveReminder={(detail) => handleRemoveReminder(new CustomEvent('removeReminder', { detail }))}
+					onClose={() => isTaskDetailsOpen = false}
+					onDelete={() => {
+						handleTaskDelete(selectedTask.id);
+						isTaskDetailsOpen = false;
+					}}
+				/>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

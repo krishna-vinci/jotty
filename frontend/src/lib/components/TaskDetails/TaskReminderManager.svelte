@@ -1,22 +1,23 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import { Button } from '$lib/components/ui/button';
   import { Badge } from '$lib/components/ui/badge';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { Bell, Plus, X } from 'lucide-svelte';
   import { format } from 'date-fns';
 
-  export let reminders: any[] = [];
+  let { reminders = [], onAdd, onRemove }: {
+    reminders?: any[],
+    onAdd?: (detail: { reminder: string }) => void,
+    onRemove?: (detail: { reminderId: number }) => void
+  } = $props();
   
-  const dispatch = createEventDispatcher();
-  
-  let open = false;
+  let open = $state(false);
   // Use a string to represent the datetime-local input
-  let newReminderDate = '';
+  let newReminderDate = $state('');
 
   function removeReminder(reminder: any, e: MouseEvent) {
     e.stopPropagation();
-    dispatch('remove', { reminderId: reminder.id });
+    if (onRemove) onRemove({ reminderId: reminder.id });
   }
 
   function addReminder() {
@@ -24,7 +25,7 @@
     
     // The input provides local time, we convert it to ISO
     const dateObj = new Date(newReminderDate);
-    dispatch('add', { reminder: dateObj.toISOString() });
+    if (onAdd) onAdd({ reminder: dateObj.toISOString() });
     
     newReminderDate = '';
     open = false;

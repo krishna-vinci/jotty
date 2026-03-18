@@ -48,6 +48,12 @@ async def _build_user_data(user_id: int, db: AsyncSession) -> dict:
                 "project_id": t.project_id,
                 "tags": t.tags or [],
                 "is_favorite": t.is_favorite,
+                "priority": t.priority,
+                "due_date": t.due_date.isoformat() if t.due_date else None,
+                "repeat_after": t.repeat_after,
+                "repeat_mode": t.repeat_mode,
+                "start_date": t.start_date.isoformat() if t.start_date else None,
+                "end_date": t.end_date.isoformat() if t.end_date else None,
                 "created_at": t.created_at.isoformat() if t.created_at else None,
                 "updated_at": t.updated_at.isoformat() if t.updated_at else None,
             }

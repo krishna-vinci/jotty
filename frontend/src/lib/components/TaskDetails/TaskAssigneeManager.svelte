@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import { Button } from '$lib/components/ui/button';
   import { Badge } from '$lib/components/ui/badge';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { UserPlus, X, User } from 'lucide-svelte';
 
-  export let taskAssignees: any[] = [];
-  export let allUsers: any[] = [];
+  let { taskAssignees = [], allUsers = [], onAdd, onRemove }: {
+    taskAssignees?: any[],
+    allUsers?: any[],
+    onAdd?: (detail: { userId: number }) => void,
+    onRemove?: (detail: { userId: number }) => void
+  } = $props();
   
-  const dispatch = createEventDispatcher();
-  
-  let open = false;
+  let open = $state(false);
 
   function isUserAssigned(user: any) {
     return taskAssignees.some(u => u.id === user.id || u.user_id === user.id);
@@ -18,16 +19,16 @@
 
   function toggleAssignee(user: any) {
     if (isUserAssigned(user)) {
-      dispatch('remove', { userId: user.id });
+      if (onRemove) onRemove({ userId: user.id });
     } else {
-      dispatch('add', { userId: user.id });
+      if (onAdd) onAdd({ userId: user.id });
     }
   }
 
   function removeAssignee(user: any, e: MouseEvent) {
     e.stopPropagation();
     const userId = user.id || user.user_id;
-    dispatch('remove', { userId });
+    if (onRemove) onRemove({ userId });
   }
 
   function getUsername(user: any) {

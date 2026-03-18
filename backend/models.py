@@ -22,6 +22,7 @@ class User(Base):
     # 0 = active, 1 = disabled
     status        = Column(SmallInteger, default=0, nullable=False)
     is_admin      = Column(Boolean, default=False, nullable=False)
+    timezone      = Column(String(64), default="UTC", nullable=False)
     created_at    = Column(DateTime, default=datetime.utcnow)
     updated_at    = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -65,9 +66,12 @@ class UserToken(Base):
 
 class Project(Base):
     __tablename__ = "projects"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name", name="uq_projects_owner_name"),
+    )
 
     id            = Column(Integer, primary_key=True, index=True)
-    name          = Column(String, unique=True, index=True, nullable=False)
+    name          = Column(String, index=True, nullable=False)
     description   = Column(String, nullable=True)
     prompt        = Column(Text, nullable=True)
     is_persistent = Column(Boolean, default=False)
@@ -93,6 +97,8 @@ class Task(Base):
     is_favorite = Column(Boolean, default=False, nullable=False)
     priority    = Column(Integer, nullable=True)
     due_date    = Column(DateTime, nullable=True)
+    repeat_after = Column(Integer, nullable=True, index=True)
+    repeat_mode = Column(SmallInteger, default=0, nullable=False)
     start_date  = Column(DateTime, nullable=True)
     end_date    = Column(DateTime, nullable=True)
     created_at  = Column(DateTime, default=datetime.utcnow)

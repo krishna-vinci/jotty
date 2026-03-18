@@ -9,7 +9,7 @@ from sqlalchemy.future import select
 from backend.config import settings
 from backend.db import engine, async_session
 from backend.models import Base, Project, User
-from backend.services.auth_service import hash_password
+from backend.services.auth_service import hash_password, verify_password
 
 
 @asynccontextmanager
@@ -29,7 +29,9 @@ async def lifespan(app: FastAPI):
         admin_result = await session.execute(
             select(User).where(User.username == settings.ADMIN_USERNAME)
         )
-        if not admin_result.scalars().first():
+        admin = admin_result.scalars().first()
+
+        if not admin:
             admin = User(
                 username=settings.ADMIN_USERNAME,
                 email=settings.ADMIN_EMAIL,
@@ -40,14 +42,37 @@ async def lifespan(app: FastAPI):
             await session.commit()
             await session.refresh(admin)
             print(f"Admin user '{settings.ADMIN_USERNAME}' created.")
+        else:
+            updated = False
 
-        # Ensure Inbox project exists (owned by admin)
+            if admin.email != settings.ADMIN_EMAIL:
+                admin.email = settings.ADMIN_EMAIL
+                updated = True
+
+            if not admin.is_admin:
+                admin.is_admin = True
+                updated = True
+
+            if not verify_password(settings.ADMIN_PASSWORD, admin.password_hash):
+                admin.password_hash = hash_password(settings.ADMIN_PASSWORD)
+                updated = True
+
+            if updated:
+                await session.commit()
+                print(f"Admin user '{settings.ADMIN_USERNAME}' synchronized from .env.")
+
+        # Ensure the admin Inbox project exists.
         admin_result = await session.execute(
             select(User).where(User.username == settings.ADMIN_USERNAME)
         )
         admin_user = admin_result.scalars().first()
 
-        result = await session.execute(select(Project).where(Project.name == "Inbox"))
+        result = await session.execute(
+            select(Project).where(
+                Project.name == "Inbox",
+                Project.owner_id == (admin_user.id if admin_user else None),
+            )
+        )
         inbox_project = result.scalars().first()
         if not inbox_project:
             inbox_project = Project(
@@ -66,7 +91,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Jotty API",
-    description="FastAPI + SvelteKit + shadcn/ui Backend",
+    description="Jotty FastAPI backend for the Next.js app",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -98,6 +123,7 @@ app.include_router(export_router, prefix="/v1")
 # Health / status
 # ---------------------------------------------------------------------------
 
+
 @app.get("/health")
 async def health_check():
     return {"status": "ok", "message": "Jotty backend is running"}
@@ -127,5 +153,6 @@ async def service_status():
 
 if __name__ == "__main__":
     import uvicorn
+
     port = int(os.getenv("PORT", 8000))
     uvicorn.run(app, host="0.0.0.0", port=port)

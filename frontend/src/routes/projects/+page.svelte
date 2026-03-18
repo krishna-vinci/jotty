@@ -5,10 +5,10 @@
 	import { Filter, Plus } from "lucide-svelte";
 	import type { PageData } from "./$types";
 
-	export let data: PageData;
+	let { data }: { data: PageData } = $props();
 
-	let showArchived = false;
-	$: allProjects = data.projects || [];
+	let showArchived = $state(false);
+	let allProjects = $derived(data.projects || []);
 </script>
 
 <svelte:head>

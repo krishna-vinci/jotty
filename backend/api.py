@@ -1,11 +1,24 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
+from sqlalchemy.exc import IntegrityError
 from typing import List
 
 from backend.db import get_db
 from sqlalchemy.orm import selectinload
-from backend.models import Task, Project, Team, TeamMember, ProjectUserShare, ProjectTeamShare, User, Label, TaskLabel, TaskAssignee, TaskReminder
+from backend.models import (
+    Task,
+    Project,
+    Team,
+    TeamMember,
+    ProjectUserShare,
+    ProjectTeamShare,
+    User,
+    Label,
+    TaskLabel,
+    TaskAssignee,
+    TaskReminder,
+)
 from backend.schemas import (
     TaskCreate,
     TaskResponse,
@@ -36,35 +49,104 @@ from backend.schemas import (
 )
 from backend.services.ai_service import parse_brain_dump, transcribe_audio
 from backend.services.auth_service import get_current_user
+from backend.services.recurrence import format_repeat_rule, parse_repeat_rule
 
 router = APIRouter()
+
+
+async def _get_or_create_inbox_project(db: AsyncSession, current_user: User) -> Project:
+    result = await db.execute(
+        select(Project).where(
+            Project.name == "Inbox",
+            Project.owner_id == current_user.id,
+        )
+    )
+    inbox_project = result.scalars().first()
+    if inbox_project:
+        return inbox_project
+
+    inbox_project = Project(
+        name="Inbox",
+        description="Default project for unassigned tasks",
+        is_persistent=True,
+        owner_id=current_user.id,
+    )
+    db.add(inbox_project)
+
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        result = await db.execute(
+            select(Project).where(
+                Project.name == "Inbox",
+                Project.owner_id == current_user.id,
+            )
+        )
+        inbox_project = result.scalars().first()
+        if inbox_project:
+            return inbox_project
+        raise HTTPException(status_code=409, detail="Could not create Inbox project")
+
+    return inbox_project
+
+
+async def _get_task_response(task_id: int, db: AsyncSession):
+    query = (
+        select(Task)
+        .options(
+            selectinload(Task.labels).selectinload(TaskLabel.label),
+            selectinload(Task.assignees),
+            selectinload(Task.reminders),
+        )
+        .where(Task.id == task_id)
+    )
+    result = await db.execute(query)
+    task = result.scalars().first()
+    if not task:
+        return None
+
+    task_dict = task.__dict__.copy()
+    task_dict["labels"] = [tl.label for tl in task.labels if tl.label]
+    task_dict["assignees"] = list(task.assignees)
+    task_dict["reminders"] = list(task.reminders)
+    task_dict["repeat_rule"] = format_repeat_rule(task.repeat_after, task.repeat_mode)
+    return task_dict
 
 
 # ---------------------------------------------------------------------------
 # Tasks
 # ---------------------------------------------------------------------------
 
+
 @router.get("/tasks", response_model=List[TaskResponse])
 async def get_tasks(
     favorite: bool = False,
+    project_id: int | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     query = select(Task).options(
         selectinload(Task.labels).selectinload(TaskLabel.label),
         selectinload(Task.assignees),
-        selectinload(Task.reminders)
+        selectinload(Task.reminders),
     )
+    query = query.where(Task.owner_id == current_user.id)
     if favorite:
         query = query.where(Task.is_favorite == True)
+    if project_id is not None:
+        query = query.where(Task.project_id == project_id)
     result = await db.execute(query)
-    
+
     tasks = []
     for t in result.scalars().all():
         task_dict = t.__dict__.copy()
         task_dict["labels"] = [tl.label for tl in t.labels if tl.label]
+        task_dict["assignees"] = list(t.assignees)
+        task_dict["reminders"] = list(t.reminders)
+        task_dict["repeat_rule"] = format_repeat_rule(t.repeat_after, t.repeat_mode)
         tasks.append(task_dict)
-    
+
     return tasks
 
 
@@ -74,26 +156,35 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if task.project_id is None:
-        result = await db.execute(select(Project).where(Project.name == "Inbox"))
-        inbox_project = result.scalars().first()
-        if not inbox_project:
-            inbox_project = Project(
-                name="Inbox",
-                description="Default project for unassigned tasks",
-                is_persistent=True,
-                owner_id=current_user.id,
-            )
-            db.add(inbox_project)
-            await db.commit()
-            await db.refresh(inbox_project)
-        task.project_id = inbox_project.id
+    try:
+        repeat_after, repeat_mode, _ = parse_repeat_rule(task.repeat_rule)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    db_task = Task(**task.model_dump(), owner_id=current_user.id)
+    if task.project_id is None:
+        inbox_project = await _get_or_create_inbox_project(db, current_user)
+        task.project_id = inbox_project.id
+    else:
+        result = await db.execute(
+            select(Project).where(
+                Project.id == task.project_id,
+                Project.owner_id == current_user.id,
+            )
+        )
+        project = result.scalars().first()
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+
+    task_data = task.model_dump(exclude={"repeat_rule"})
+    task_data["repeat_after"] = repeat_after
+    if repeat_mode is not None:
+        task_data["repeat_mode"] = repeat_mode
+
+    db_task = Task(**task_data, owner_id=current_user.id)
     db.add(db_task)
     await db.commit()
     await db.refresh(db_task)
-    return db_task
+    return await _get_task_response(db_task.id, db)
 
 
 @router.patch("/tasks/{task_id}", response_model=TaskResponse)
@@ -103,18 +194,39 @@ async def update_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Task).where(Task.id == task_id))
+    result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
     db_task = result.scalars().first()
     if not db_task:
         raise HTTPException(status_code=404, detail="Task not found")
 
     update_data = task.model_dump(exclude_unset=True)
+    if "repeat_rule" in update_data:
+        try:
+            repeat_after, repeat_mode, _ = parse_repeat_rule(update_data.pop("repeat_rule"))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        update_data["repeat_after"] = repeat_after
+        update_data["repeat_mode"] = repeat_mode if repeat_mode is not None else 0
+
+    if "project_id" in update_data and update_data["project_id"] is not None:
+        result = await db.execute(
+            select(Project).where(
+                Project.id == update_data["project_id"],
+                Project.owner_id == current_user.id,
+            )
+        )
+        project = result.scalars().first()
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+
     for key, value in update_data.items():
         setattr(db_task, key, value)
 
     await db.commit()
     await db.refresh(db_task)
-    return db_task
+    return await _get_task_response(db_task.id, db)
 
 
 @router.delete("/tasks/{task_id}")
@@ -123,7 +235,9 @@ async def delete_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Task).where(Task.id == task_id))
+    result = await db.execute(
+        select(Task).where(Task.id == task_id, Task.owner_id == current_user.id)
+    )
     db_task = result.scalars().first()
     if not db_task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -137,6 +251,7 @@ async def delete_task(
 # Task Labels, Assignees, Reminders
 # ---------------------------------------------------------------------------
 
+
 @router.get("/labels", response_model=List[LabelResponse])
 async def get_labels(
     db: AsyncSession = Depends(get_db),
@@ -144,6 +259,7 @@ async def get_labels(
 ):
     result = await db.execute(select(Label))
     return result.scalars().all()
+
 
 @router.post("/labels", response_model=LabelResponse)
 async def create_label(
@@ -156,6 +272,7 @@ async def create_label(
     await db.commit()
     await db.refresh(db_label)
     return db_label
+
 
 @router.post("/tasks/{task_id}/labels", response_model=TaskResponse)
 async def add_task_label(
@@ -175,7 +292,9 @@ async def add_task_label(
         raise HTTPException(status_code=404, detail="Label not found")
 
     existing = await db.execute(
-        select(TaskLabel).where(TaskLabel.task_id == task_id, TaskLabel.label_id == label_id)
+        select(TaskLabel).where(
+            TaskLabel.task_id == task_id, TaskLabel.label_id == label_id
+        )
     )
     if not existing.scalars().first():
         task_label = TaskLabel(task_id=task_id, label_id=label_id)
@@ -183,16 +302,21 @@ async def add_task_label(
         await db.commit()
 
     # Re-fetch task with relationships
-    query = select(Task).options(
-        selectinload(Task.labels).selectinload(TaskLabel.label),
-        selectinload(Task.assignees),
-        selectinload(Task.reminders)
-    ).where(Task.id == task_id)
+    query = (
+        select(Task)
+        .options(
+            selectinload(Task.labels).selectinload(TaskLabel.label),
+            selectinload(Task.assignees),
+            selectinload(Task.reminders),
+        )
+        .where(Task.id == task_id)
+    )
     result = await db.execute(query)
     t = result.scalars().first()
     task_dict = t.__dict__.copy()
     task_dict["labels"] = [tl.label for tl in t.labels if tl.label]
     return task_dict
+
 
 @router.delete("/tasks/{task_id}/labels/{label_id}")
 async def remove_task_label(
@@ -202,15 +326,18 @@ async def remove_task_label(
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(TaskLabel).where(TaskLabel.task_id == task_id, TaskLabel.label_id == label_id)
+        select(TaskLabel).where(
+            TaskLabel.task_id == task_id, TaskLabel.label_id == label_id
+        )
     )
     db_task_label = result.scalars().first()
     if not db_task_label:
         raise HTTPException(status_code=404, detail="Task label not found")
-    
+
     await db.delete(db_task_label)
     await db.commit()
     return {"ok": True}
+
 
 @router.post("/tasks/{task_id}/assignees", response_model=TaskAssigneeResponse)
 async def add_task_assignee(
@@ -228,7 +355,9 @@ async def add_task_assignee(
         raise HTTPException(status_code=404, detail="User not found")
 
     existing = await db.execute(
-        select(TaskAssignee).where(TaskAssignee.task_id == task_id, TaskAssignee.user_id == payload.user_id)
+        select(TaskAssignee).where(
+            TaskAssignee.task_id == task_id, TaskAssignee.user_id == payload.user_id
+        )
     )
     if existing.scalars().first():
         raise HTTPException(status_code=409, detail="User already assigned")
@@ -238,6 +367,7 @@ async def add_task_assignee(
     await db.commit()
     return db_assignee
 
+
 @router.delete("/tasks/{task_id}/assignees/{user_id}")
 async def remove_task_assignee(
     task_id: int,
@@ -246,7 +376,9 @@ async def remove_task_assignee(
     current_user: User = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(TaskAssignee).where(TaskAssignee.task_id == task_id, TaskAssignee.user_id == user_id)
+        select(TaskAssignee).where(
+            TaskAssignee.task_id == task_id, TaskAssignee.user_id == user_id
+        )
     )
     db_assignee = result.scalars().first()
     if not db_assignee:
@@ -255,6 +387,7 @@ async def remove_task_assignee(
     await db.delete(db_assignee)
     await db.commit()
     return {"ok": True}
+
 
 @router.post("/tasks/{task_id}/reminders", response_model=TaskReminderResponse)
 async def create_task_reminder(
@@ -273,14 +406,18 @@ async def create_task_reminder(
     await db.refresh(db_reminder)
     return db_reminder
 
+
 @router.get("/tasks/{task_id}/reminders", response_model=List[TaskReminderResponse])
 async def get_task_reminders(
     task_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(TaskReminder).where(TaskReminder.task_id == task_id))
+    result = await db.execute(
+        select(TaskReminder).where(TaskReminder.task_id == task_id)
+    )
     return result.scalars().all()
+
 
 @router.put("/reminders/{reminder_id}", response_model=TaskReminderResponse)
 async def update_task_reminder(
@@ -289,7 +426,9 @@ async def update_task_reminder(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(TaskReminder).where(TaskReminder.id == reminder_id))
+    result = await db.execute(
+        select(TaskReminder).where(TaskReminder.id == reminder_id)
+    )
     db_reminder = result.scalars().first()
     if not db_reminder:
         raise HTTPException(status_code=404, detail="Reminder not found")
@@ -302,13 +441,16 @@ async def update_task_reminder(
     await db.refresh(db_reminder)
     return db_reminder
 
+
 @router.delete("/reminders/{reminder_id}")
 async def delete_task_reminder(
     reminder_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(TaskReminder).where(TaskReminder.id == reminder_id))
+    result = await db.execute(
+        select(TaskReminder).where(TaskReminder.id == reminder_id)
+    )
     db_reminder = result.scalars().first()
     if not db_reminder:
         raise HTTPException(status_code=404, detail="Reminder not found")
@@ -322,13 +464,34 @@ async def delete_task_reminder(
 # Projects
 # ---------------------------------------------------------------------------
 
+
 @router.get("/projects", response_model=List[ProjectResponse])
 async def get_projects(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Project))
+    result = await db.execute(
+        select(Project).where(Project.owner_id == current_user.id)
+    )
     return result.scalars().all()
+
+
+@router.get("/projects/{project_id}", response_model=ProjectResponse)
+async def get_project(
+    project_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(Project).where(
+            Project.id == project_id,
+            Project.owner_id == current_user.id,
+        )
+    )
+    project = result.scalars().first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
 
 
 @router.post("/projects", response_model=ProjectResponse)
@@ -339,7 +502,11 @@ async def create_project(
 ):
     db_project = Project(**project.model_dump(), owner_id=current_user.id)
     db.add(db_project)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Project name already exists") from exc
     await db.refresh(db_project)
     return db_project
 
@@ -351,7 +518,9 @@ async def update_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(Project).where(Project.id == project_id))
+    result = await db.execute(
+        select(Project).where(Project.id == project_id, Project.owner_id == current_user.id)
+    )
     db_project = result.scalars().first()
     if not db_project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -360,7 +529,11 @@ async def update_project(
     for key, value in update_data.items():
         setattr(db_project, key, value)
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Project name already exists") from exc
     await db.refresh(db_project)
     return db_project
 
@@ -368,6 +541,7 @@ async def update_project(
 # ---------------------------------------------------------------------------
 # Teams & Sharing
 # ---------------------------------------------------------------------------
+
 
 @router.get("/teams", response_model=List[TeamResponse])
 async def get_teams(
@@ -470,7 +644,9 @@ async def delete_team_member(
     return {"ok": True}
 
 
-@router.post("/projects/{project_id}/shares/users", response_model=ProjectUserShareResponse)
+@router.post(
+    "/projects/{project_id}/shares/users", response_model=ProjectUserShareResponse
+)
 async def upsert_project_user_share(
     project_id: int,
     payload: ProjectUserShareCreate,
@@ -508,7 +684,9 @@ async def upsert_project_user_share(
     return db_share
 
 
-@router.post("/projects/{project_id}/shares/teams", response_model=ProjectTeamShareResponse)
+@router.post(
+    "/projects/{project_id}/shares/teams", response_model=ProjectTeamShareResponse
+)
 async def upsert_project_team_share(
     project_id: int,
     payload: ProjectTeamShareCreate,
@@ -572,6 +750,7 @@ async def get_project_shares(
 # Users lookup (for team member selection in UI)
 # ---------------------------------------------------------------------------
 
+
 @router.get("/users", response_model=List[dict])
 async def list_users(
     db: AsyncSession = Depends(get_db),
@@ -585,6 +764,7 @@ async def list_users(
 # ---------------------------------------------------------------------------
 # Ingestion & AI
 # ---------------------------------------------------------------------------
+
 
 @router.post("/ingest/text", response_model=DraftResponse)
 async def ingest_text(
@@ -612,11 +792,15 @@ async def ingest_voice(
     try:
         transcribed_text = await transcribe_audio(content, file.filename)
         if not transcribed_text:
-            return DraftResponse(tasks=[], summary="No text transcribed from the audio.")
+            return DraftResponse(
+                tasks=[], summary="No text transcribed from the audio."
+            )
 
         draft_response = await parse_brain_dump(transcribed_text)
         if draft_response.summary:
-            draft_response.summary = f"Transcribed: '{transcribed_text}'\n{draft_response.summary}"
+            draft_response.summary = (
+                f"Transcribed: '{transcribed_text}'\n{draft_response.summary}"
+            )
         else:
             draft_response.summary = f"Transcribed: '{transcribed_text}'"
         return draft_response

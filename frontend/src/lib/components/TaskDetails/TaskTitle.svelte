@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import { Input } from '$lib/components/ui/input/index.js';
 
-  export let title: string;
-  const dispatch = createEventDispatcher();
+  let { title, onUpdate }: { title: string, onUpdate?: (detail: { title: string }) => void } = $props();
 
-  let isEditing = false;
-  let editedTitle = title;
+  let isEditing = $state(false);
+  let editedTitle = $state(title);
+
+  $effect(() => {
+    if (!isEditing) {
+      editedTitle = title;
+    }
+  });
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
@@ -19,7 +23,7 @@
   function save() {
     isEditing = false;
     if (editedTitle !== title && editedTitle.trim() !== '') {
-      dispatch('update', { title: editedTitle.trim() });
+      if (onUpdate) onUpdate({ title: editedTitle.trim() });
     } else {
       editedTitle = title;
     }

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import { Button } from '$lib/components/ui/button';
   import { Calendar } from '$lib/components/ui/calendar/index.js';
   import * as Popover from '$lib/components/ui/popover/index.js';
@@ -8,12 +7,13 @@
   import { format } from 'date-fns';
   import { type DateValue, getLocalTimeZone, today, parseDate, CalendarDate } from '@internationalized/date';
 
-  export let label: string;
-  export let dateStr: string | null | undefined;
-  
-  const dispatch = createEventDispatcher();
+  let { label, dateStr, onUpdate }: { label: string, dateStr?: string | null, onUpdate?: (detail: { date: string | null }) => void } = $props();
 
-  let dateValue: DateValue | undefined = dateStr ? parseDate(dateStr.split('T')[0]) : undefined;
+  let dateValue = $state<DateValue | undefined>(dateStr ? parseDate(dateStr.split('T')[0]) : undefined);
+
+  $effect(() => {
+    dateValue = dateStr ? parseDate(dateStr.split('T')[0]) : undefined;
+  });
 
   function handleSelect(newDate: DateValue | undefined) {
     if (!newDate) return;
@@ -21,12 +21,12 @@
     // Convert to ISO string
     const isoStr = newDate.toString() + 'T00:00:00Z'; // Naive conversion for now
     
-    dispatch('update', { date: isoStr });
+    if (onUpdate) onUpdate({ date: isoStr });
   }
 
   function clearDate() {
     dateValue = undefined;
-    dispatch('update', { date: null });
+    if (onUpdate) onUpdate({ date: null });
   }
 </script>
 

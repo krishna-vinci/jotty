@@ -8,6 +8,7 @@ services:
     environment:
       - DATABASE_URL=${DATABASE_URL}
       - BACKEND_PORT=${BACKEND_PORT:-8000}
+      - CORS_ORIGINS=${CORS_ORIGINS}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL}
       - OPENAI_MODEL=${OPENAI_MODEL}
@@ -15,13 +16,20 @@ services:
       - OPENAI_TEMPERATURE=${OPENAI_TEMPERATURE}
       - NTFY_URL=${NTFY_URL}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - AUTH_PROVIDER=${AUTH_PROVIDER:-local}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRE_MINUTES=${JWT_EXPIRE_MINUTES:-1440}
+      - JWT_TOTP_EXPIRE_MINUTES=${JWT_TOTP_EXPIRE_MINUTES:-5}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@jotty.local}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-changeme}
       - PYTHONPATH=/app
     volumes:
       - .:/app
       - /app/backend/__pycache__
     working_dir: /app
     command: >
-      sh -c "cd backend && pip install -r requirements.txt && cd .. &&
+      sh -c "cd backend && pip install -r requirements.txt && alembic upgrade head && cd .. &&
              python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload"
     depends_on:
       db:
@@ -29,15 +37,26 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend-next
+      args:
+        - NEXT_PUBLIC_AUTH_PROVIDER=${AUTH_PROVIDER:-local}
+        - NEXT_PUBLIC_API_URL=/api
+        - NEXT_PUBLIC_SITE_URL=${PUBLIC_URL}
     ports:
+      # The host port is read from the .env file. Defaults to 5173 if not set.
       - "${FRONTEND_PORT:-5173}:5173"
     environment:
-      - VITE_API_URL=${VITE_API_URL}
+      - NEXT_PUBLIC_AUTH_PROVIDER=${AUTH_PROVIDER:-local}
+      - NEXT_PUBLIC_API_URL=/api
+      - INTERNAL_API_URL=http://backend:8000
+      - NEXT_PUBLIC_SITE_URL=${PUBLIC_URL}
     volumes:
-      - ./frontend:/app
+      - ./frontend-next:/app
       - /app/node_modules
-    command: npm run dev -- --host 0.0.0.0
+    working_dir: /app
+    command: >
+      sh -c "npm install && npm run dev -- --hostname 0.0.0.0 --port 5173 --experimental-https"
     depends_on:
       - backend
     restart: unless-stopped

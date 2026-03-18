@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 class TaskStatus(str, Enum):
@@ -16,6 +16,22 @@ class ProjectBase(BaseModel):
     is_persistent: bool = False
     is_favorite: bool = False
 
+    @field_validator("name")
+    @classmethod
+    def validate_project_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("name must not be empty")
+        return stripped
+
+    @field_validator("description", "prompt")
+    @classmethod
+    def normalize_project_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
 class ProjectCreate(ProjectBase):
     pass
 
@@ -25,6 +41,24 @@ class ProjectUpdate(BaseModel):
     prompt: Optional[str] = None
     is_persistent: Optional[bool] = None
     is_favorite: Optional[bool] = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_optional_project_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("name must not be empty")
+        return stripped
+
+    @field_validator("description", "prompt")
+    @classmethod
+    def normalize_optional_project_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
 
 class ProjectResponse(ProjectBase):
     id: int
@@ -97,11 +131,27 @@ class TaskBase(BaseModel):
     tags: List[str] = Field(default_factory=list)
     priority: Optional[int] = None
     due_date: Optional[datetime] = None
+    repeat_after: Optional[int] = None
+    repeat_mode: int = 0
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
 
+    @field_validator("due_date", "start_date", "end_date", mode="before")
+    @classmethod
+    def normalize_task_datetimes(cls, value):
+        if value is None or value == "":
+            return None
+        if isinstance(value, str):
+            parsed = value.strip()
+            if not parsed:
+                return None
+            value = datetime.fromisoformat(parsed.replace("Z", "+00:00"))
+        if isinstance(value, datetime) and value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
 class TaskCreate(TaskBase):
-    pass
+    repeat_rule: Optional[str] = None
 
 class TaskUpdate(BaseModel):
     content: Optional[str] = None
@@ -111,8 +161,25 @@ class TaskUpdate(BaseModel):
     is_favorite: Optional[bool] = None
     priority: Optional[int] = None
     due_date: Optional[datetime] = None
+    repeat_rule: Optional[str] = None
+    repeat_after: Optional[int] = None
+    repeat_mode: Optional[int] = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
+
+    @field_validator("due_date", "start_date", "end_date", mode="before")
+    @classmethod
+    def normalize_task_datetimes(cls, value):
+        if value is None or value == "":
+            return None
+        if isinstance(value, str):
+            parsed = value.strip()
+            if not parsed:
+                return None
+            value = datetime.fromisoformat(parsed.replace("Z", "+00:00"))
+        if isinstance(value, datetime) and value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
 
 
 class TextIngestRequest(BaseModel):
@@ -129,6 +196,7 @@ class TextIngestRequest(BaseModel):
 class TaskResponse(TaskBase):
     id: int
     is_favorite: bool = False
+    repeat_rule: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     labels: List[LabelResponse] = Field(default_factory=list)

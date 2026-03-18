@@ -1,0 +1,288 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { HelpCircle, Loader2, Mic, Plus, Wand2 } from "lucide-react"
+
+import { DraftReviewCard } from "@/components/draft-review-card"
+import { useUserPreferences } from "@/components/user-preferences-provider"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { parseQuickAdd } from "@/lib/quick-add-parser"
+import { fetchApiClient } from "@/lib/api-client"
+import type { DraftTask, Project, Task } from "@/lib/types"
+
+interface TaskInputProps {
+  onTaskAdd: (task: Task) => void
+  projects: Project[]
+  defaultProjectId?: number | null
+}
+
+interface DraftResponse {
+  tasks?: DraftTask[]
+  summary?: string | null
+}
+
+export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: TaskInputProps) {
+  const { timezone } = useUserPreferences()
+  const [inputValue, setInputValue] = useState("")
+  const [aiLoading, setAiLoading] = useState(false)
+  const [isRecording, setIsRecording] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [draftSummary, setDraftSummary] = useState<string | null>(null)
+  const [draftTasks, setDraftTasks] = useState<DraftTask[]>([])
+  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null)
+
+  const hasDrafts = draftTasks.length > 0
+  const projectLookup = useMemo(
+    () => new Map(projects.map((project) => [project.name.toLowerCase(), project.id])),
+    [projects]
+  )
+
+  const resetDrafts = () => {
+    setDraftTasks([])
+    setDraftSummary(null)
+  }
+
+  const createTask = async (payload: {
+    content: string
+    projectName?: string | null
+    tags?: string[]
+    priority?: number | null
+    dueDate?: string | Date | null
+    repeatRule?: string | null
+  }) => {
+    const projectId = payload.projectName ? projectLookup.get(payload.projectName.toLowerCase()) ?? null : defaultProjectId
+    const response = await fetchApiClient("/v1/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content: payload.content,
+        project_id: projectId,
+        tags: payload.tags ?? [],
+        priority: payload.priority ?? null,
+        due_date: payload.dueDate ? new Date(payload.dueDate).toISOString() : null,
+        repeat_rule: payload.repeatRule ?? null,
+      }),
+    })
+
+    if (!response.ok) {
+      throw new Error(await response.text())
+    }
+
+    return (await response.json()) as Task
+  }
+
+  const showDrafts = (data: DraftResponse) => {
+    if (data.tasks?.length) {
+      setDraftTasks(data.tasks)
+      setDraftSummary(data.summary ?? null)
+      setError(null)
+      return
+    }
+
+    setError("No tasks were generated from that input.")
+  }
+
+  const handleAdd = async () => {
+    if (!inputValue.trim()) return
+
+    const parsed = parseQuickAdd(inputValue, timezone)
+
+    try {
+      setError(null)
+      const task = await createTask({
+        content: parsed.title,
+        projectName: parsed.project,
+        tags: parsed.labels,
+        priority: parsed.priority,
+        dueDate: parsed.dueDate,
+        repeatRule: parsed.recurring,
+      })
+      onTaskAdd(task)
+      setInputValue("")
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : "Failed to add task")
+    }
+  }
+
+  const handleAIMagic = async () => {
+    const text = inputValue.trim()
+    if (!text) return
+
+    setAiLoading(true)
+    setError(null)
+    try {
+      const response = await fetchApiClient("/v1/ingest/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      })
+
+      if (!response.ok) {
+        throw new Error(await response.text())
+      }
+
+      showDrafts((await response.json()) as DraftResponse)
+    } catch (ingestError) {
+      setError(ingestError instanceof Error ? ingestError.message : "AI Magic failed")
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const sendVoiceRecording = async (blob: Blob) => {
+    setAiLoading(true)
+    setError(null)
+
+    try {
+      const formData = new FormData()
+      formData.append("file", blob, "recording.webm")
+
+      const response = await fetchApiClient("/v1/ingest/voice", {
+        method: "POST",
+        body: formData,
+      })
+
+      if (!response.ok) {
+        throw new Error(await response.text())
+      }
+
+      showDrafts((await response.json()) as DraftResponse)
+    } catch (voiceError) {
+      setError(voiceError instanceof Error ? voiceError.message : "Voice capture failed")
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const toggleRecording = async () => {
+    if (isRecording && mediaRecorder) {
+      mediaRecorder.stop()
+      setIsRecording(false)
+      return
+    }
+
+    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Voice recording is not supported in this browser.")
+      return
+    }
+
+    try {
+      setError(null)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const chunks: Blob[] = []
+      const recorder = new MediaRecorder(stream)
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunks.push(event.data)
+        }
+      }
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop())
+        setMediaRecorder(null)
+        await sendVoiceRecording(new Blob(chunks, { type: "audio/webm" }))
+      }
+
+      recorder.start()
+      setMediaRecorder(recorder)
+      setIsRecording(true)
+    } catch (recordingError) {
+      setError(recordingError instanceof Error ? recordingError.message : "Microphone access was denied")
+    }
+  }
+
+  const handleDraftsConfirmed = async (tasks: DraftTask[]) => {
+    setAiLoading(true)
+    setError(null)
+
+    try {
+      for (const draft of tasks) {
+        const task = await createTask({
+          content: draft.content,
+          projectName: draft.project_name,
+          tags: draft.tags,
+          priority: draft.priority,
+          dueDate: draft.due_at,
+          repeatRule: draft.repeat_rule,
+        })
+        onTaskAdd(task)
+      }
+
+      setInputValue("")
+      resetDrafts()
+    } catch (confirmError) {
+      setError(confirmError instanceof Error ? confirmError.message : "Failed to save AI tasks")
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="group relative flex-1">
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-list-todo"><rect x="3" y="5" width="6" height="6" rx="1" /><path d="m3 17 2 2 4-4" /><path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" /></svg>
+          </div>
+
+          <Input
+            type="text"
+            placeholder="Add a task... (Try: Buy milk +Groceries !1 tomorrow)"
+            value={inputValue}
+            onChange={(event) => setInputValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void handleAdd()
+              }
+            }}
+            disabled={hasDrafts}
+            className="pl-10 pr-10"
+          />
+
+          <button type="button" className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground">
+            <HelpCircle className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button onClick={() => void handleAdd()} disabled={hasDrafts} className="gap-2 bg-blue-600 hover:bg-blue-600/90">
+            <Plus className="h-4 w-4" />
+            Add
+          </Button>
+
+          <Button variant="outline" onClick={() => void handleAIMagic()} disabled={aiLoading || !inputValue.trim() || hasDrafts} className="gap-2">
+            {aiLoading ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> : <Wand2 className="h-4 w-4 text-blue-600" />}
+            <span className="hidden sm:inline">AI Magic</span>
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex justify-center">
+        <Button
+          type="button"
+          variant={isRecording ? "destructive" : "secondary"}
+          onClick={() => void toggleRecording()}
+          disabled={aiLoading || hasDrafts}
+          className="rounded-full px-6"
+        >
+          {aiLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Mic className="h-5 w-5" />}
+          {aiLoading ? "Processing..." : isRecording ? "Stop Recording" : "Record Brain Dump"}
+        </Button>
+      </div>
+
+      {error ? <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}
+
+      {hasDrafts ? (
+        <DraftReviewCard
+          key={draftTasks.map((task) => task.content).join("|")}
+          summary={draftSummary}
+          tasks={draftTasks}
+          onConfirm={(tasks) => void handleDraftsConfirmed(tasks)}
+          onCancel={resetDrafts}
+        />
+      ) : null}
+    </div>
+  )
+}

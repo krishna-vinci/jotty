@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
   import { Button } from '$lib/components/ui/button';
   import { Badge } from '$lib/components/ui/badge';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { Tag, Plus, X } from 'lucide-svelte';
 
-  export let taskLabels: any[] = [];
-  export let allLabels: any[] = [];
+  let { taskLabels = [], allLabels = [], onAdd, onRemove }: {
+    taskLabels?: any[],
+    allLabels?: any[],
+    onAdd?: (detail: { labelId: number }) => void,
+    onRemove?: (detail: { labelId: number }) => void
+  } = $props();
   
-  const dispatch = createEventDispatcher();
-  
-  let open = false;
+  let open = $state(false);
 
   function isLabelSelected(label: any) {
     return taskLabels.some(l => l.id === label.id);
@@ -18,15 +19,15 @@
 
   function toggleLabel(label: any) {
     if (isLabelSelected(label)) {
-      dispatch('remove', { labelId: label.id });
+      if (onRemove) onRemove({ labelId: label.id });
     } else {
-      dispatch('add', { labelId: label.id });
+      if (onAdd) onAdd({ labelId: label.id });
     }
   }
 
   function removeLabel(label: any, e: MouseEvent) {
     e.stopPropagation();
-    dispatch('remove', { labelId: label.id });
+    if (onRemove) onRemove({ labelId: label.id });
   }
 </script>
 

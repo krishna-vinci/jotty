@@ -1,13 +1,21 @@
 <script lang="ts">
 	import { Star } from "lucide-svelte";
 	
-	export let id: number | null = null;
-	export let name: string;
-	export let isFavorite: boolean = false;
-	export let isActive: boolean = false;
-	export let href: string = `/projects/${name}`;
-	
-	export let onToggleFavorite: ((id: number, fav: boolean) => void) | null = null;
+	let {
+		id = null,
+		name,
+		isFavorite = false,
+		isActive = false,
+		href = `/projects/${name}`,
+		onToggleFavorite = null
+	}: {
+		id?: number | null;
+		name: string;
+		isFavorite?: boolean;
+		isActive?: boolean;
+		href?: string;
+		onToggleFavorite?: ((id: number, fav: boolean) => void) | null;
+	} = $props();
 
 	function handleFavoriteClick(e: MouseEvent) {
 		e.preventDefault(); // Prevent navigating to href

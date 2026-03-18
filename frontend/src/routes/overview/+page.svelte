@@ -2,7 +2,8 @@
 	import TaskInput from "$lib/components/TaskInput.svelte";
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
 	import * as Card from "$lib/components/ui/card/index.js";
-	import { Star, Check } from "lucide-svelte";
+	import { Star } from "lucide-svelte";
+	import { Checkbox } from "$lib/components/ui/checkbox";
 	import type { ParsedTask } from "$lib/quick-add-parser";
 	import type { PageData } from "./$types";
 	import TaskDetails from "$lib/components/TaskDetails/TaskDetails.svelte";
@@ -12,11 +13,14 @@
 	let { data }: { data: PageData } = $props();
 
 	let projects = $state<any[]>(data.projects || []);
+	let tasks = $state<any[]>(data.tasks || []);
 	
 	$effect(() => {
 		projects = data.projects || [];
+		if (data.tasks) {
+			tasks = data.tasks;
+		}
 	});
-	let tasks = $state<any[]>(data.tasks || []);
 	let hoveredTaskId = $state<number | null>(null);
 
 	let selectedTask = $state<any>(null);
@@ -42,10 +46,6 @@
 		if (isTaskDetailsOpen && allLabels.length === 0) {
 			loadMetadata();
 		}
-	});
-
-	$effect(() => {
-		tasks = data.tasks || [];
 	});
 
 	let sortedTasks = $derived([...tasks].sort((a, b) => {
@@ -370,26 +370,26 @@
 	</Card.Root>
 
 <Dialog.Root bind:open={isTaskDetailsOpen}>
-	<Dialog.Content class="w-full max-w-[600px] p-0 border border-border shadow-lg overflow-hidden bg-card sm:rounded-xl">
-		<Dialog.Title class="sr-only">Task Details</Dialog.Title>
+	<Dialog.Content class="max-w-[600px] p-0 gap-0">
+		<Dialog.Title class="sr-only">{selectedTask?.content ?? 'Task details'}</Dialog.Title>
 		{#if selectedTask}
-			<TaskDetails
-				task={selectedTask}
-				{allLabels}
-				{allUsers}
-				on:update={(e: any) => handleTaskUpdate(e.detail)}
-				on:addLabel={handleAddLabel}
-				on:removeLabel={handleRemoveLabel}
-				on:addAssignee={handleAddAssignee}
-				on:removeAssignee={handleRemoveAssignee}
-				on:addReminder={handleAddReminder}
-				on:removeReminder={handleRemoveReminder}
-				on:close={() => isTaskDetailsOpen = false}
-				on:delete={() => {
-					handleTaskDelete(selectedTask.id);
-					isTaskDetailsOpen = false;
-				}}
-			/>
+				<TaskDetails
+					task={selectedTask}
+					{allLabels}
+					{allUsers}
+					onUpdate={handleTaskUpdate}
+					onAddLabel={(detail) => handleAddLabel(new CustomEvent('addLabel', { detail }))}
+					onRemoveLabel={(detail) => handleRemoveLabel(new CustomEvent('removeLabel', { detail }))}
+					onAddAssignee={(detail) => handleAddAssignee(new CustomEvent('addAssignee', { detail }))}
+					onRemoveAssignee={(detail) => handleRemoveAssignee(new CustomEvent('removeAssignee', { detail }))}
+					onAddReminder={(detail) => handleAddReminder(new CustomEvent('addReminder', { detail }))}
+					onRemoveReminder={(detail) => handleRemoveReminder(new CustomEvent('removeReminder', { detail }))}
+					onClose={() => isTaskDetailsOpen = false}
+					onDelete={() => {
+						handleTaskDelete(selectedTask.id);
+						isTaskDetailsOpen = false;
+					}}
+				/>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
@@ -425,21 +425,14 @@
 								role="button"
 								class="flex w-full items-center gap-3"
 							>
-							<!-- Checkbox (Using pure tailwind classes to avoid inline style variable issues) -->
-							<button
-								type="button"
-								onclick={(e) => handleTaskToggleClick(e, task.id, !isCompleted)}
-								onkeydown={stopKeyPropagation}
-								aria-label="Toggle task"
-								class="shrink-0 flex items-center justify-center w-4 h-4 rounded-[4px] border-[1.5px] transition-all duration-150
-									{isCompleted 
-										? 'bg-primary border-primary text-primary-foreground' 
-										: 'bg-transparent border-muted-foreground/50 hover:border-muted-foreground'}"
-							>
-								{#if isCompleted}
-									<Check size={10} strokeWidth={3} class="text-primary-foreground w-2.5 h-2.5" />
-								{/if}
-							</button>
+							<!-- Checkbox -->
+							<div class="shrink-0 flex items-center justify-center" onclick={(e) => e.stopPropagation()} onkeydown={stopKeyPropagation} role="presentation">
+								<Checkbox 
+									checked={isCompleted}
+									onCheckedChange={(v) => handleTaskToggleClick(new MouseEvent('click') as unknown as MouseEvent, task.id, !!v)}
+									aria-label="Toggle task"
+								/>
+							</div>
 
 							<!-- Badge -->
 							<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-md border 
