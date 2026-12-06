@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Playwright output and stored logins.
+    "test-results/**",
+    "playwright-report/**",
+    "e2e/.auth/**",
   ]),
 ]);
 

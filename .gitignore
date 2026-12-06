@@ -84,3 +84,8 @@ docs/alembic-command.md
 # Next.js
 frontend-next/node_modules
 frontend-next/.next
+
+# Playwright e2e output
+frontend-next/test-results/
+frontend-next/playwright-report/
+frontend-next/e2e/.auth/

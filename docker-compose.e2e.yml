@@ -1,0 +1,96 @@
+# Isolated stack for the Playwright suite. Own compose project, own network,
+# own throwaway database on tmpfs. Dummy credentials only; no live LLM, STT,
+# Telegram or Web Push configuration. Never shares anything with the live stack.
+#
+#   docker compose -p jotty-e2e -f docker-compose.e2e.yml up -d --build --wait
+
+name: jotty-e2e
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: ${E2E_POSTGRES_DB:-jotty_e2e_db}
+      POSTGRES_USER: ${E2E_POSTGRES_USER:-jotty_e2e}
+      POSTGRES_PASSWORD: ${E2E_POSTGRES_PASSWORD:-e2e-dummy-db-password}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [e2e]
+
+  backend:
+    build: ./backend
+    ports:
+      - "${E2E_BACKEND_PORT:-8941}:8000"
+    environment:
+      E2E_STACK: "1"
+      DATABASE_URL: postgresql+asyncpg://${E2E_POSTGRES_USER:-jotty_e2e}:${E2E_POSTGRES_PASSWORD:-e2e-dummy-db-password}@db:5432/${E2E_POSTGRES_DB:-jotty_e2e_db}
+      AUTH_PROVIDER: local
+      JWT_SECRET: ${E2E_JWT_SECRET:-e2e-dummy-jwt-secret-not-for-production-0123456789}
+      JWT_EXPIRE_MINUTES: "1440"
+      ADMIN_USERNAME: e2e-admin
+      ADMIN_EMAIL: e2e-admin@e2e.invalid
+      ADMIN_PASSWORD: e2e-admin-pass-1
+      PUBLIC_URL: http://localhost:${E2E_FRONTEND_PORT:-8942}
+      WEBHOOK_PUBLIC_URL: ""
+      E2E_OWNER_USERNAME: ${E2E_OWNER_USERNAME:-e2e-owner}
+      E2E_OWNER_PASSWORD: ${E2E_OWNER_PASSWORD:-e2e-owner-pass-1}
+      E2E_OTHER_USERNAME: ${E2E_OTHER_USERNAME:-e2e-other}
+      E2E_OTHER_PASSWORD: ${E2E_OTHER_PASSWORD:-e2e-other-pass-1}
+      OPENAI_API_KEY: ""
+      OPENAI_BASE_URL: ""
+      STT_API_KEY: ""
+      STT_BASE_URL: ""
+      VLM_RUN_API_KEY: ""
+      PI_DRAFT_URL: ""
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_BOT_USERNAME: ""
+      TELEGRAM_WEBHOOK_SECRET: ""
+      WEB_PUSH_VAPID_PUBLIC_KEY: ""
+      WEB_PUSH_VAPID_PRIVATE_KEY: ""
+      WEB_PUSH_SUBJECT: ""
+    volumes:
+      - ./e2e/seed.py:/app/e2e_seed.py:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+    networks: [e2e]
+
+  frontend:
+    build:
+      context: ./frontend-next
+      args:
+        NEXT_PUBLIC_AUTH_PROVIDER: local
+        NEXT_PUBLIC_API_URL: /api
+        NEXT_PUBLIC_SITE_URL: http://localhost:${E2E_FRONTEND_PORT:-8942}
+    ports:
+      - "${E2E_FRONTEND_PORT:-8942}:5173"
+    environment:
+      NEXT_PUBLIC_AUTH_PROVIDER: local
+      NEXT_PUBLIC_API_URL: /api
+      INTERNAL_API_URL: http://backend:8000
+      NEXT_PUBLIC_SITE_URL: http://localhost:${E2E_FRONTEND_PORT:-8942}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/login"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+    networks: [e2e]
+
+networks:
+  e2e:
+    name: jotty-e2e-net
