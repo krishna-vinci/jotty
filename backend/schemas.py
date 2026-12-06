@@ -1,6 +1,6 @@
 import re
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, FiniteFloat, StrictBool, field_validator
 from typing import List, Optional
 from datetime import datetime, timezone
 from enum import Enum
@@ -382,6 +382,8 @@ class TextIngestRequest(BaseModel):
 
 class TaskResponse(TaskBase):
     id: int
+    bucket_id: Optional[int] = None
+    kanban_position: Optional[float] = None
     is_favorite: bool = False
     is_subscribed: bool = False
     repeat_rule: Optional[str] = None
@@ -393,6 +395,48 @@ class TaskResponse(TaskBase):
 
     class Config:
         from_attributes = True
+
+
+class KanbanBucketCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=250)
+    limit: int = Field(default=0, ge=0, le=2_147_483_647)
+
+
+class KanbanBucketUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=250)
+    position: FiniteFloat | None = None
+    limit: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    is_default: StrictBool | None = None
+    is_done: StrictBool | None = None
+
+    @field_validator("title", "position", "limit", "is_default", "is_done")
+    @classmethod
+    def reject_null_fields(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
+
+    @field_validator("is_default")
+    @classmethod
+    def require_true(cls, value):
+        if value is not True:
+            raise ValueError("is_default must be true")
+        return value
+
+
+class KanbanBucketResponse(BaseModel):
+    id: int
+    project_id: int
+    title: str
+    position: float
+    limit: int
+    is_default: bool
+    is_done: bool
+
+
+class KanbanTaskMove(BaseModel):
+    bucket_id: int
+    position: FiniteFloat
 
 
 class BackupSnapshotResponse(BaseModel):

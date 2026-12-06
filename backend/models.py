@@ -8,6 +8,7 @@ from sqlalchemy import (
     Text,
     JSON,
     SmallInteger,
+    Float,
     UniqueConstraint,
 )
 from sqlalchemy.orm import relationship, declarative_base
@@ -143,6 +144,22 @@ class Project(Base):
     owner_id = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    kanban_default_bucket_id = Column(
+        Integer,
+        ForeignKey(
+            "kanban_buckets.id", name="fk_projects_kanban_default_bucket_id",
+            ondelete="SET NULL", use_alter=True,
+        ),
+        nullable=True,
+    )
+    kanban_done_bucket_id = Column(
+        Integer,
+        ForeignKey(
+            "kanban_buckets.id", name="fk_projects_kanban_done_bucket_id",
+            ondelete="SET NULL", use_alter=True,
+        ),
+        nullable=True,
+    )
     created_at = Column(DateTime, default=datetime.utcnow)
 
     tasks = relationship("Task", back_populates="project")
@@ -154,6 +171,20 @@ class Project(Base):
     )
 
 
+class KanbanBucket(Base):
+    __tablename__ = "kanban_buckets"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(
+        Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title = Column(String(250), nullable=False)
+    position = Column(Float, nullable=False)
+    limit = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class Task(Base):
     __tablename__ = "tasks"
 
@@ -163,6 +194,11 @@ class Task(Base):
     # draft, pending, completed
     status = Column(String, default="pending", index=True)
     project_id = Column(Integer, ForeignKey("projects.id"), nullable=True)
+    bucket_id = Column(
+        Integer, ForeignKey("kanban_buckets.id", name="fk_tasks_bucket_id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    kanban_position = Column(Float, nullable=True)
     owner_id = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )

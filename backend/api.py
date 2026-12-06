@@ -51,6 +51,12 @@ from backend.schemas import (
 )
 from backend.services.ai_service import parse_brain_dump, transcribe_audio
 from backend.services.auth_service import get_current_user
+from backend.services.kanban_service import (
+    lock_project,
+    lock_task_projects,
+    place_in_default,
+    sync_task_patch,
+)
 from backend.services.recurrence import format_repeat_rule, parse_repeat_rule
 
 from backend.permissions import (
@@ -213,6 +219,8 @@ async def create_task(
 
     db_task = Task(**task_data, owner_id=current_user.id)
     db_task.reminders = [TaskReminder(**reminder.model_dump()) for reminder in task.reminders]
+    project = await lock_project(db, db_task.project_id)
+    await place_in_default(db, db_task, project)
     db.add(db_task)
     await db.commit()
     await db.refresh(db_task)
@@ -239,13 +247,26 @@ async def update_task(
         update_data["repeat_after"] = repeat_after
         update_data["repeat_mode"] = repeat_mode if repeat_mode is not None else 0
 
-    if "project_id" in update_data and update_data["project_id"] != db_task.project_id:
+    projects = {}
+    if "project_id" in update_data or "status" in update_data:
+        projects = await lock_task_projects(
+            db, db_task, current_user.id, update_data.get("project_id"),
+        )
+
+    project_id = update_data.get("project_id", db_task.project_id)
+    project_changed = project_id != db_task.project_id
+    if project_changed:
         # A project writer may edit shared tasks, but cannot extract another
         # person's task into a different project or remove its project access.
         if db_task.owner_id != current_user.id:
             await require_project(db, db_task.project_id, current_user.id, "admin")
-        if update_data["project_id"] is not None:
-            await require_project(db, update_data["project_id"], current_user.id, "write")
+        if project_id is not None:
+            await require_project(db, project_id, current_user.id, "write")
+
+    await sync_task_patch(
+        db, db_task, projects.get(project_id),
+        project_changed=project_changed, status=update_data.get("status"),
+    )
 
     for key, value in update_data.items():
         setattr(db_task, key, value)
