@@ -6,6 +6,7 @@ export async function updateSession(request: NextRequest) {
   if (
     pathname.startsWith("/api") ||
     pathname === "/sw.js" ||
+    pathname === "/offline.html" ||
     pathname === "/manifest.webmanifest"
   ) {
     return NextResponse.next({ request })

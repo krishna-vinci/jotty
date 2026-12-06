@@ -8,6 +8,8 @@ import { GanttView } from "@/components/project-views/gantt-view"
 import { KanbanView } from "@/components/project-views/kanban-view"
 import { ListView } from "@/components/project-views/list-view"
 import { TableView } from "@/components/project-views/table-view"
+import { TASK_SYNCED_EVENT } from "@/lib/offline-queue"
+import { reconcileSyncedTask, type TaskSyncDetail } from "@/lib/offline-queue-core"
 import type { SelectionProps, TaskPatch } from "@/components/project-views/types"
 import { useProjectView } from "@/components/project-views/use-project-view"
 import { ViewSwitcher } from "@/components/project-views/view-switcher"
@@ -62,6 +64,14 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
     const [renameValue, setRenameValue] = useState("")
     const [renameBusy, setRenameBusy] = useState(false)
     const [tasks, setTasks] = useState(initialTasks)
+
+    useEffect(() => {
+        const onSynced = (event: Event) => {
+            setTasks((current) => reconcileSyncedTask(current, (event as CustomEvent<TaskSyncDetail>).detail))
+        }
+        window.addEventListener(TASK_SYNCED_EVENT, onSynced)
+        return () => window.removeEventListener(TASK_SYNCED_EVENT, onSynced)
+    }, [])
     const [filters, setFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS)
     const [selectedTask, setSelectedTask] = useState<Task | null>(null)
     const { view, setView } = useProjectView(project.id)

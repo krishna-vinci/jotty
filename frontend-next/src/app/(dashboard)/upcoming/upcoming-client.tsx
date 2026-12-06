@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { CalendarClock, Repeat } from "lucide-react"
 
 import { TaskDetails } from "@/components/task-details"
@@ -9,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { fetchApiClient } from "@/lib/api-client"
 import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import { formatDateKeyLabel, getDateKeyInTimeZone, getTodayDateKey } from "@/lib/timezone"
+import { TASK_SYNCED_EVENT } from "@/lib/offline-queue"
+import { reconcileSyncedTask, type TaskSyncDetail } from "@/lib/offline-queue-core"
 import type { Project, Task } from "@/lib/types"
 
 interface UpcomingClientProps {
@@ -20,6 +22,14 @@ interface UpcomingClientProps {
 export function UpcomingClient({ initialTasks, initialProjects, timezone }: UpcomingClientProps) {
   const [tasks, setTasks] = useState(initialTasks)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+
+  useEffect(() => {
+    const onSynced = (event: Event) => {
+    setTasks((current) => reconcileSyncedTask(current, (event as CustomEvent<TaskSyncDetail>).detail))
+    }
+    window.addEventListener(TASK_SYNCED_EVENT, onSynced)
+    return () => window.removeEventListener(TASK_SYNCED_EVENT, onSynced)
+  }, [])
 
   const projectNames = useMemo(
     () => new Map(initialProjects.map((project) => [project.id, project.name])),

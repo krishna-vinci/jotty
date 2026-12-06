@@ -16,6 +16,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { toast } from "sonner"
+import { clearOfflineData } from "@/lib/offline-queue"
+import { syncServiceWorkerUser } from "@/lib/sw-register"
 import { cleanupWebPushOnLogout, reconcileWebPushAccount } from "@/lib/web-push"
 
 interface HeaderProps {
@@ -26,6 +28,10 @@ interface HeaderProps {
 export function Header({ userInitial, username }: HeaderProps) {
   const router = useRouter()
   const palette = useCommandPalette()
+
+  useEffect(() => {
+    void syncServiceWorkerUser(username)
+  }, [username])
 
   useEffect(() => {
     void reconcileWebPushAccount(username).catch(() => undefined)
@@ -50,6 +56,7 @@ export function Header({ userInitial, username }: HeaderProps) {
     try {
       const response = await fetch("/api/v1/auth/browser/logout", { method: "POST" })
       if (!response.ok) throw new Error("Logout failed")
+      await clearOfflineData()
       router.replace("/login")
       router.refresh()
     } catch {

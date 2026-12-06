@@ -271,7 +271,100 @@ test("service worker displays push and preserves a same-origin task link", async
   await f.event("push", { data: { json: () => ({ title: "Task reminder", body: "Review plan", tag: "event-1", url: "/tasks/7" }) } })
   assert.equal(f.notifications[0].data.url, "https://jotty.example/tasks/7")
   assert.equal(f.notifications[0].body, "Review plan")
-  assert.ok(!f.listeners.fetch, "The worker must not cache authenticated pages or API requests")
+})
+
+function cachingWorker() {
+  const listeners = {}
+  const store = new Map()
+  const cacheApi = {
+    async open(name) {
+      if (!store.has(name)) store.set(name, new Map())
+      const entries = store.get(name)
+      const keyOf = (value) => (typeof value === "string" ? value : value.url)
+      return {
+        async match(request) { const hit = entries.get(keyOf(request)); return hit ? hit.clone() : undefined },
+        async put(request, response) { entries.set(keyOf(request), response) },
+        async add(request) { entries.set(keyOf(request), new Response("offline")) },
+        async delete(request) { return entries.delete(keyOf(request)) },
+      }
+    },
+    async keys() { return [...store.keys()] },
+    async delete(name) { return store.delete(name) },
+  }
+  const state = { online: true, fetches: 0 }
+  const self = {
+    location: { origin: "https://jotty.example" },
+    addEventListener: (name, handler) => { listeners[name] = handler },
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+  }
+  async function fetchMock() {
+    state.fetches += 1
+    if (!state.online) throw new TypeError("offline")
+    return new Response(JSON.stringify([{ id: 1 }]), { status: 200 })
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(root, "public/sw.js"), "utf8"), {
+    self, URL, caches: cacheApi, fetch: fetchMock, Response, Request: function (url) { this.url = url }, setTimeout, clearTimeout,
+  })
+  let installed
+  listeners.install({ waitUntil: (promise) => { installed = promise } })
+  async function request(method, pathname, mode = "cors") {
+    await installed
+    let responded
+    listeners.fetch({ request: { method, url: `https://jotty.example${pathname}`, mode }, respondWith: (promise) => { responded = promise } })
+    return responded ? await responded : undefined
+  }
+  async function message(data) {
+    let pending
+    listeners.message({ data, waitUntil: (promise) => { pending = promise } })
+    await pending
+  }
+  const cacheNames = () => [...store.keys()].filter((name) => name.startsWith("jotty-data-") || name.startsWith("jotty-pages-"))
+  return { request, message, state, cacheNames }
+}
+
+const KEY_A = "a".repeat(64)
+const KEY_B = "b".repeat(64)
+
+test("worker neither stores nor serves cached API data without a user key", async () => {
+  const f = cachingWorker()
+  const first = await f.request("GET", "/api/v1/tasks")
+  assert.equal(first.status, 200)
+  assert.deepEqual(f.cacheNames(), [])
+  f.state.online = false
+  await assert.rejects(f.request("GET", "/api/v1/tasks"))
+  const page = await f.request("GET", "/overview", "navigate")
+  assert.equal(await page.text(), "offline")
+})
+
+test("worker serves cached data for the current user and drops the previous user's caches", async () => {
+  const f = cachingWorker()
+  await f.message({ type: "jotty:set-user", userKey: KEY_A })
+  await f.request("GET", "/api/v1/tasks")
+  await f.request("GET", "/overview", "navigate")
+  assert.deepEqual(f.cacheNames().sort(), [`jotty-data-v1-${KEY_A}`, `jotty-pages-v1-${KEY_A}`])
+  f.state.online = false
+  const cached = await f.request("GET", "/api/v1/tasks")
+  assert.deepEqual(await cached.json(), [{ id: 1 }])
+
+  await f.message({ type: "jotty:set-user", userKey: KEY_B })
+  assert.deepEqual(f.cacheNames(), [])
+  const afterSwitch = await f.request("GET", "/api/v1/tasks")
+  assert.equal(afterSwitch.status, 503)
+  await f.message({ type: "jotty:clear-data" })
+  f.state.online = true
+  await f.request("GET", "/api/v1/tasks")
+  assert.deepEqual(f.cacheNames(), [])
+})
+
+test("worker never caches non-GET requests or auth routes", async () => {
+  const f = cachingWorker()
+  await f.message({ type: "jotty:set-user", userKey: KEY_A })
+  assert.equal(await f.request("POST", "/api/v1/tasks"), undefined)
+  assert.equal(await f.request("PATCH", "/api/v1/tasks/1"), undefined)
+  assert.equal(await f.request("GET", "/api/v1/auth/me"), undefined)
+  assert.equal(f.state.fetches, 0)
+  assert.deepEqual(f.cacheNames(), [])
 })
 
 test("service worker handles malformed payload and refuses external navigation", async () => {

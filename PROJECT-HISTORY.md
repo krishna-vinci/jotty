@@ -90,3 +90,14 @@ Files: `frontend-next/src/components/{command-palette,notification-bell,project-
 
 Verified: `tsc --noEmit`, `eslint src`, `next build`.
 Not verified: browser interaction (Playwright in Release F).
+
+## 2026-12-06 - Robustness Release F1: offline app shell and task mutation queue
+
+What changed:
+- Service worker: versioned shell cache with `/offline.html`; cache-first static assets; network-first (4 s) cached pages and GET task/project/label/filter data, scoped per signed-in user (SHA-256 of username) and wiped on user change or logout; no caching without a user key, for non-GET, or auth routes. Push handlers unchanged.
+- `lib/offline-queue*.ts`: IndexedDB queue for task mutations when offline or on network errors, temp ids for offline-created tasks, ordered replay with backoff, `If-Unmodified-Since` on queued PATCH (412 dropped with toast), queue cleared when the account changes.
+- Offline banner; `jotty:task-synced` reconciliation on project, overview and upcoming pages; middleware lets `/offline.html` through.
+- `tests/web-push.test.cjs`: the "no fetch handler" assertion replaced with per-user cache isolation tests.
+
+Verified: `tsc --noEmit`, `eslint src`, `next build`, `node --test tests/offline-queue.test.cjs` (11), `tests/web-push.test.cjs` (28).
+Not verified: real browser offline behaviour (covered by Release F2 Playwright).

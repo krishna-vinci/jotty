@@ -63,3 +63,181 @@ self.addEventListener("notificationclick", (event) => {
     return self.clients.openWindow(target)
   })())
 })
+
+// ---- Offline app shell and data caching ----
+const SHELL_CACHE = "jotty-shell-v1"
+const META_CACHE = "jotty-meta"
+const META_KEY = "/__jotty_user_key"
+const DATA_PREFIX = "jotty-data-v1-"
+const PAGES_PREFIX = "jotty-pages-v1-"
+const OFFLINE_URL = "/offline.html"
+const DATA_TIMEOUT_MS = 4000
+const DATA_PATHS = ["/api/v1/tasks", "/api/v1/projects", "/api/v1/labels", "/api/v1/filters"]
+const USER_KEY_PATTERN = /^[A-Za-z0-9_-]{8,128}$/
+
+let currentUserKey = null
+let userKeyLoaded = false
+
+async function getUserKey() {
+  if (userKeyLoaded) return currentUserKey
+  try {
+    const cache = await caches.open(META_CACHE)
+    const hit = await cache.match(META_KEY)
+    currentUserKey = hit ? await hit.text() : null
+  } catch {
+    currentUserKey = null
+  }
+  userKeyLoaded = true
+  return currentUserKey
+}
+
+async function storeUserKey(key) {
+  currentUserKey = key
+  userKeyLoaded = true
+  try {
+    const cache = await caches.open(META_CACHE)
+    if (key) await cache.put(META_KEY, new Response(key))
+    else await cache.delete(META_KEY)
+  } catch {
+    // The in-memory key still isolates this worker lifetime.
+  }
+}
+
+async function deleteUserCaches(exceptKey) {
+  const names = await caches.keys()
+  await Promise.all(names.filter((name) => {
+    const scoped = name.startsWith(DATA_PREFIX) || name.startsWith(PAGES_PREFIX)
+    return scoped && (!exceptKey || !name.endsWith(`-${exceptKey}`))
+  }).map((name) => caches.delete(name)))
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(SHELL_CACHE)
+      await cache.add(new Request(OFFLINE_URL, { cache: "reload" }))
+    } catch {
+      // A failed precache must not block installation of push handling.
+    }
+  })())
+})
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    try {
+      const names = await caches.keys()
+      await Promise.all(names.filter((name) => name.startsWith("jotty-")
+        && name !== SHELL_CACHE && name !== META_CACHE
+        && !name.startsWith(DATA_PREFIX) && !name.startsWith(PAGES_PREFIX)).map((name) => caches.delete(name)))
+      // Unkeyed legacy caches from earlier builds could hold another account's data.
+      await caches.delete("jotty-data-v1")
+    } catch {
+      // Stale caches are harmless; the next activation retries.
+    }
+  })())
+})
+
+function isStaticAsset(url) {
+  return url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest"
+}
+
+function isDataRoute(url) {
+  if (url.pathname.startsWith("/api/v1/auth/")) return false
+  return DATA_PATHS.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`))
+}
+
+async function cacheStatic(request) {
+  const cache = await caches.open(SHELL_CACHE)
+  const hit = await cache.match(request)
+  if (hit) return hit
+  const response = await fetch(request)
+  if (response.status === 200) {
+    try { await cache.put(request, response.clone()) } catch { /* quota */ }
+  }
+  return response
+}
+
+async function offlineFallback() {
+  const cache = await caches.open(SHELL_CACHE)
+  return (await cache.match(OFFLINE_URL)) || Response.error()
+}
+
+async function navigate(request) {
+  const key = await getUserKey()
+  if (!key) {
+    try { return await fetch(request) } catch { return offlineFallback() }
+  }
+  const cache = await caches.open(`${PAGES_PREFIX}${key}`)
+  try {
+    const response = await fetch(request)
+    if (response.status === 200 && !response.redirected) {
+      try { await cache.put(request.url, response.clone()) } catch { /* quota */ }
+    }
+    return response
+  } catch {
+    return (await cache.match(request.url)) || offlineFallback()
+  }
+}
+
+async function networkFirstData(request) {
+  const key = await getUserKey()
+  if (!key) return fetch(request)
+  const cache = await caches.open(`${DATA_PREFIX}${key}`)
+  const network = fetch(request).then(async (response) => {
+    if (response.status === 200) {
+      try { await cache.put(request.url, response.clone()) } catch { /* quota */ }
+    }
+    return response
+  })
+  network.catch(() => {})
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), DATA_TIMEOUT_MS))
+  try {
+    const first = await Promise.race([network, timeout])
+    if (first) return first
+    const cached = await cache.match(request.url, { ignoreVary: true })
+    return cached || (await network)
+  } catch {
+    const cached = await cache.match(request.url, { ignoreVary: true })
+    return cached || new Response(JSON.stringify({ detail: "You are offline" }), { status: 503, headers: { "Content-Type": "application/json" } })
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request
+  if (request.method !== "GET") return
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return
+  if (request.mode === "navigate") {
+    event.respondWith(navigate(request))
+  } else if (isStaticAsset(url)) {
+    event.respondWith(cacheStatic(request))
+  } else if (isDataRoute(url)) {
+    event.respondWith(networkFirstData(request))
+  }
+})
+
+self.addEventListener("message", (event) => {
+  const type = event.data?.type
+  if (type === "jotty:set-user") {
+    const key = event.data.userKey
+    if (typeof key !== "string" || !USER_KEY_PATTERN.test(key)) return
+    event.waitUntil((async () => {
+      try {
+        if ((await getUserKey()) === key) return
+        await deleteUserCaches(key)
+        await storeUserKey(key)
+      } catch {
+        // Without a stored key the worker stays network-only.
+      }
+    })())
+  } else if (type === "jotty:clear-data") {
+    event.waitUntil((async () => {
+      try {
+        await storeUserKey(null)
+        await deleteUserCaches(null)
+      } catch {
+        // Best effort: with no key, cached entries are never served.
+      }
+    })())
+  }
+})

@@ -3,6 +3,8 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { CommandPaletteProvider } from "@/components/command-palette"
 import { DashboardTopNav } from "@/components/dashboard-top-nav"
 import { Header } from "@/components/header"
+import { OfflineBanner } from "@/components/offline-banner"
+import { ServiceWorkerRegister } from "@/components/service-worker-register"
 import { UserPreferencesProvider } from "@/components/user-preferences-provider"
 import { fetchApiServer } from "@/lib/api-server"
 import { redirect } from "next/navigation"
@@ -43,6 +45,8 @@ export default async function DashboardLayout({
             </SidebarInset>
           </div>
         </div>
+        <OfflineBanner />
+        <ServiceWorkerRegister />
       </SidebarProvider>
       </CommandPaletteProvider>
     </UserPreferencesProvider>
