@@ -124,3 +124,12 @@ What changed:
 
 Verified: `tsc --noEmit`, `eslint src`, `next build`, `node --test tests/offline-queue.test.cjs` (11), `tests/web-push.test.cjs` (28).
 Not verified: real browser offline behaviour (covered by Release F2 Playwright).
+
+## 2026-12-06 - Robustness Release F2: Playwright e2e suite and fixes
+
+What changed:
+- Isolated e2e stack `docker-compose.e2e.yml` (project jotty-e2e, ports 8941/8942, tmpfs postgres, dummy creds), guarded `e2e/seed.py`, Playwright config (desktop + mobile), 11 spec files (38 tests) incl. relations, offline and cache isolation.
+- Fixes: project-page "Inbox" badge on every task; deterministic inline project rename; offline snapshots seeded from server-rendered tasks; parent progress refresh after subtask completion; eslint override for tests/*.cjs (full lint 0 errors).
+
+Verified (implementer runs): 38/38 e2e twice with no flakes, tsc, lint, build, node tests 39/39; e2e stack torn down.
+Open: orchestrator has not re-run e2e independently; not live.

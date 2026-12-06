@@ -86,7 +86,7 @@ export function FavoritesClient({ initialTasks, initialProjects }: { initialTask
                             key={task.id}
                             taskId={task.id}
                             title={task.content}
-                            projectName={initialProjects.find(p => p.id === task.project_id)?.name ?? 'Inbox'}
+                            projectName={task.project_id ? initialProjects.find(p => p.id === task.project_id)?.name ?? null : 'Inbox'}
                             isFavorite={task.is_favorite}
                                 dueDateStr={task.due_date}
                                 isRecurring={!!task.repeat_after}

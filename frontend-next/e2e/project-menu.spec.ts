@@ -28,14 +28,11 @@ test.describe("project menu", () => {
     const api = await Api.as("owner")
     const project = await createProject(api, "Menu Rename")
     await page.goto(`/projects/${project.id}`)
-    // The inline rename input can lose focus to the closing menu and disappear again, so retry the open.
+    await menuButton(page).click()
+    await page.getByRole("menuitem", { name: "Rename" }).click()
     const input = page.getByLabel("Project name")
-    await expect(async () => {
-      await menuButton(page).click()
-      await page.getByRole("menuitem", { name: "Rename" }).click()
-      await expect(input).toBeVisible({ timeout: 2000 })
-      await expect(input).toBeFocused({ timeout: 1000 })
-    }).toPass({ timeout: 15_000 })
+    await expect(input).toBeVisible()
+    await expect(input).toBeFocused()
     await input.fill("Menu Renamed")
     await input.press("Enter")
     await expect(page.getByRole("heading", { level: 1, name: "Menu Renamed" })).toBeVisible()

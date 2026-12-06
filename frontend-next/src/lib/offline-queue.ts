@@ -156,6 +156,25 @@ export async function rememberTasksFrom(response: Response): Promise<void> {
   }
 }
 
+/**
+ * Seeds the snapshot store from server-rendered tasks so a queued PATCH carries If-Unmodified-Since
+ * without a prior API read. Online renders are fresh and replace older snapshots (except for tasks with
+ * queued changes); offline renders come from a possibly stale page cache and only fill gaps.
+ */
+export async function seedTaskSnapshots(tasks: unknown[]): Promise<void> {
+  try {
+    const online = typeof navigator === "undefined" || navigator.onLine !== false
+    const queued = new Set((await listMutations()).map((entry) => entry.taskId))
+    for (const item of tasks.slice(0, 500)) {
+      if (!looksLikeTask(item) || queued.has(item.id)) continue
+      if (!online && (await readSnapshot(item.id))) continue
+      await writeSnapshot(item)
+    }
+  } catch {
+    // Snapshotting is best effort and must never affect the page.
+  }
+}
+
 async function allocateTempId(): Promise<number> {
   const last = await withStore<number | undefined>(META, "readonly", (store) => wrap(store.get(TEMP_ID_KEY)), undefined)
   const next = nextTempId(last)

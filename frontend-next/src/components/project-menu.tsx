@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Archive, ArchiveRestore, Copy, MoreHorizontal, Palette, Pencil, Star, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -77,6 +77,8 @@ export function ProjectMenu({
   const [confirmName, setConfirmName] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [needsArchive, setNeedsArchive] = useState(false)
+  // Inline rename starts only after the menu has fully closed, so its focus restore cannot blur the new input.
+  const renameAfterClose = useRef(false)
 
   const inbox = isInboxProject(project)
   const archived = !!project.archived_at
@@ -191,15 +193,22 @@ export function ProjectMenu({
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChangeComplete={(open) => {
+          if (!open && renameAfterClose.current) {
+            renameAfterClose.current = false
+            onRename?.()
+          }
+        }}
+      >
         <DropdownMenuTrigger render={triggerElement} aria-label="Project actions">
           <MoreHorizontal className="h-4 w-4" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align={align} className="w-52">
+        <DropdownMenuContent align={align} className="w-52" finalFocus={() => !renameAfterClose.current}>
           <DropdownMenuItem
             disabled={pending}
             onClick={() => {
-              if (onRename) onRename()
+              if (onRename) renameAfterClose.current = true
               else {
                 setName(project.name)
                 setDialog("rename")

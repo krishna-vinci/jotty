@@ -9,7 +9,7 @@ import { TaskRow } from "@/components/task-row"
 import { Card, CardContent } from "@/components/ui/card"
 import { fetchApiClient } from "@/lib/api-client"
 import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
-import { TASK_SYNCED_EVENT } from "@/lib/offline-queue"
+import { TASK_SYNCED_EVENT, seedTaskSnapshots } from "@/lib/offline-queue"
 import { reconcileSyncedTask, type TaskSyncDetail } from "@/lib/offline-queue-core"
 import type { Project, Task } from "@/lib/types"
 
@@ -17,6 +17,12 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
     const [projects, setProjects] = useState(initialProjects)
     const [tasks, setTasks] = useState(initialTasks)
     const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+
+    useEffect(() => {
+      void seedTaskSnapshots(initialTasks)
+      // once per mount: the server-rendered list is the baseline for offline preconditions
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     useEffect(() => {
       const onSynced = (event: Event) => {
@@ -141,7 +147,7 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                                     <TaskRow
                                         taskId={task.id}
                                         title={task.content}
-                                        projectName={projects.find(p => p.id === task.project_id)?.name ?? null}
+                                        projectName={task.project_id ? projects.find(p => p.id === task.project_id)?.name ?? null : "Inbox"}
                                         isFavorite={task.is_favorite}
                                          dueDateStr={task.due_date}
                                          isRecurring={!!task.repeat_after}

@@ -8,7 +8,7 @@ import { GanttView } from "@/components/project-views/gantt-view"
 import { KanbanView } from "@/components/project-views/kanban-view"
 import { ListView } from "@/components/project-views/list-view"
 import { TableView } from "@/components/project-views/table-view"
-import { TASK_SYNCED_EVENT } from "@/lib/offline-queue"
+import { TASK_SYNCED_EVENT, seedTaskSnapshots } from "@/lib/offline-queue"
 import { reconcileSyncedTask, type TaskSyncDetail } from "@/lib/offline-queue-core"
 import type { SelectionProps, TaskPatch } from "@/components/project-views/types"
 import { useProjectView } from "@/components/project-views/use-project-view"
@@ -63,7 +63,16 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
     const [renaming, setRenaming] = useState(false)
     const [renameValue, setRenameValue] = useState("")
     const [renameBusy, setRenameBusy] = useState(false)
+    const renameInputRef = useRef<HTMLInputElement | null>(null)
+    // True once the user has pressed a key or clicked since rename began; earlier blurs come from focus restore.
+    const renameEngagedRef = useRef(false)
     const [tasks, setTasks] = useState(initialTasks)
+
+    useEffect(() => {
+        void seedTaskSnapshots(initialTasks)
+        // once per mount: the server-rendered list is the baseline for offline preconditions
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     useEffect(() => {
         const onSynced = (event: Event) => {
@@ -109,10 +118,22 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
         return new Set([...rawSelected].filter(id => present.has(id)))
     }, [rawSelected, tasks])
 
+    useEffect(() => {
+        if (!renaming) return
+        renameEngagedRef.current = false
+        const engage = () => { renameEngagedRef.current = true }
+        document.addEventListener("pointerdown", engage, true)
+        document.addEventListener("keydown", engage, true)
+        return () => {
+            document.removeEventListener("pointerdown", engage, true)
+            document.removeEventListener("keydown", engage, true)
+        }
+    }, [renaming])
+
     const startRename = () => {
+        // ProjectMenu calls this after the menu has fully closed, so no focus restore is pending.
         setRenameValue(project.name)
-        // wait for the menu to finish closing so its focus restore does not blur the input
-        window.setTimeout(() => setRenaming(true), 150)
+        setRenaming(true)
     }
 
     const commitRename = async () => {
@@ -190,6 +211,8 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
             }
             const saved = (await response.json()) as Task
             setTasks(prev => prev.map(t => t.id === id ? saved : t))
+            // A subtask's status feeds its parent's progress chip.
+            if (patch.status !== undefined && saved.parent_id != null) void refreshRelatedTasks([saved.parent_id])
 
             if (patch.status !== undefined && patch.status !== previous.status) {
                 toastWithUndo(patch.status === "completed" ? "Task completed" : "Task reopened", async () => {
@@ -216,7 +239,7 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
             }))
             toast.error("Could not update the task. Your change was reverted.")
         }
-    }, [])
+    }, [refreshRelatedTasks])
 
     const handleSelect = useCallback((id: number, opts: { shift: boolean; orderedIds: number[] }) => {
         const anchor = anchorRef.current
@@ -388,7 +411,14 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
                     <Input
                         value={renameValue}
                         onChange={event => setRenameValue(event.target.value)}
-                        onBlur={() => void commitRename()}
+                        ref={renameInputRef}
+                        onBlur={() => {
+                            if (!renameEngagedRef.current) {
+                                renameInputRef.current?.focus()
+                                return
+                            }
+                            void commitRename()
+                        }}
                         onKeyDown={event => {
                             if (event.key === "Enter") {
                                 event.preventDefault()

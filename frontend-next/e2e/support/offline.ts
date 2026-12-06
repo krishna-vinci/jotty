@@ -37,3 +37,36 @@ export async function waitForPageCached(page: Page) {
 export function cacheNames(page: Page): Promise<string[]> {
   return page.evaluate(() => caches.keys())
 }
+
+/** Waits until the offline snapshot store holds a copy of the task. */
+export async function waitForTaskSnapshot(page: Page, taskId: number) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (id) =>
+          new Promise<boolean>((resolve) => {
+            const open = indexedDB.open("jotty-offline")
+            open.onerror = () => resolve(false)
+            open.onsuccess = () => {
+              const db = open.result
+              if (!db.objectStoreNames.contains("tasks")) {
+                db.close()
+                resolve(false)
+                return
+              }
+              const request = db.transaction("tasks", "readonly").objectStore("tasks").get(id)
+              request.onsuccess = () => {
+                db.close()
+                resolve(!!request.result)
+              }
+              request.onerror = () => {
+                db.close()
+                resolve(false)
+              }
+            }
+          }),
+        taskId,
+      ),
+    )
+    .toBe(true)
+}

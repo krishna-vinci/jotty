@@ -121,8 +121,9 @@ export function TaskRow({
           />
         </div>
 
-        {/* Badge */}
-        <span
+        {/* Project badge: only when the caller supplies a name (never on a project page). */}
+        {projectName ? (
+          <span
             className={cn(
               "shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-md border",
               isCompleted
@@ -130,8 +131,9 @@ export function TaskRow({
                 : "border-amber-500/40 text-amber-700 dark:text-amber-500 bg-amber-500/15"
             )}
           >
-            {projectName ?? "Inbox"}
+            {projectName}
           </span>
+        ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

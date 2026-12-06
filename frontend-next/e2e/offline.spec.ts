@@ -1,6 +1,6 @@
 import { Api } from "./support/api"
 import { expect, seededFile, test, toast } from "./support/fixtures"
-import { waitForOfflineReady, waitForPageCached } from "./support/offline"
+import { waitForOfflineReady, waitForPageCached, waitForTaskSnapshot } from "./support/offline"
 
 const seed = seededFile({ each: true })
 
@@ -47,13 +47,11 @@ test.describe("offline (production build only)", () => {
     const projectId = projects["E2E Project"]
     const taskId = tasks["Water the plants"]
 
-    // Loading the board fetches tasks through the API client, which snapshots updated_at for preconditions.
-    await page.goto(`/projects/${projectId}?view=kanban`)
-    await expect(page.getByRole("region", { name: "To Do column" })).toBeVisible()
+    // The server-rendered task list seeds the offline snapshots, so no API read is needed first.
+    await page.goto(`/projects/${projectId}?view=list`)
     await expect(page.getByText("Water the plants", { exact: true })).toBeVisible()
-    await page.getByRole("tab", { name: "List" }).click()
-    await expect(page.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true")
     await waitForOfflineReady(page)
+    await waitForTaskSnapshot(page, taskId)
 
     // The server compares updated_at at one-second precision, so the later edit must land in a newer second.
     const snapshot = await api.task(taskId)

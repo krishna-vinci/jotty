@@ -23,6 +23,23 @@ test.describe("project views", () => {
     await expect(page).toHaveURL(/[?&]view=kanban/)
   })
 
+  test("project badge: none on a project page, real names on overview", async ({ page }) => {
+    const { projects } = seed().owner
+    await page.goto(`/projects/${projects["E2E Project"]}?view=list`)
+    await expect(page.getByText("Buy groceries", { exact: true })).toBeVisible()
+    await expect(page.getByRole("tabpanel").getByText("Inbox")).toHaveCount(0)
+    await expect(page.getByRole("tabpanel").getByText("E2E Project")).toHaveCount(0)
+
+    await page.goto(`/projects/${projects["Inbox"]}?view=list`)
+    await expect(page.getByText("Inbox note alpha", { exact: true })).toBeVisible()
+    await expect(page.getByRole("tabpanel").getByText("Inbox", { exact: true })).toHaveCount(0)
+
+    await page.goto("/overview")
+    const row = (title: string) => page.locator('div[role="button"][tabindex="0"]').filter({ hasText: title })
+    await expect(row("Buy groceries").getByText("E2E Project", { exact: true })).toBeVisible()
+    await expect(row("Inbox note alpha").getByText("Inbox", { exact: true })).toBeVisible()
+  })
+
   test("table: column toggle, sort and pagination", async ({ page }) => {
     const projectId = seed().owner.projects["E2E Project"]
     await page.goto(`/projects/${projectId}?view=table`)
