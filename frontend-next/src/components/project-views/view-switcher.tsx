@@ -16,29 +16,32 @@ const VIEW_OPTIONS: { id: ProjectViewId; label: string; icon: LucideIcon }[] = [
 export function ViewSwitcher({
   value,
   onChange,
+  views,
 }: {
   value: ProjectViewId
   onChange: (view: ProjectViewId) => void
+  views?: ProjectViewId[]
 }) {
+  const options = views ? VIEW_OPTIONS.filter((option) => views.includes(option.id)) : VIEW_OPTIONS
   const refs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const handleKeyDown = (event: React.KeyboardEvent, index: number) => {
     let next = index
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % VIEW_OPTIONS.length
-    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + VIEW_OPTIONS.length) % VIEW_OPTIONS.length
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % options.length
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + options.length) % options.length
     else if (event.key === "Home") next = 0
-    else if (event.key === "End") next = VIEW_OPTIONS.length - 1
+    else if (event.key === "End") next = options.length - 1
     else return
 
     event.preventDefault()
-    const target = VIEW_OPTIONS[next]
+    const target = options[next]
     onChange(target.id)
     refs.current[target.id]?.focus()
   }
 
   return (
     <div role="tablist" aria-label="Project view" className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5">
-      {VIEW_OPTIONS.map((option, index) => {
+      {options.map((option, index) => {
         const active = option.id === value
         const Icon = option.icon
         return (

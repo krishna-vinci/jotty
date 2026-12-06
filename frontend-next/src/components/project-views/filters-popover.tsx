@@ -1,13 +1,17 @@
 "use client"
 
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Filter, Search } from "lucide-react"
+import { toast } from "sonner"
 
 import { LabelBadge } from "@/components/label-badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { createSavedFilter } from "@/lib/saved-filters"
 import { cn } from "@/lib/utils"
 import type { Label, Task } from "@/lib/types"
 
@@ -49,12 +53,53 @@ export function FiltersPopover({
   filters,
   onChange,
   tasks,
+  projectId,
 }: {
   filters: TaskFilters
   onChange: (filters: TaskFilters) => void
   tasks: Task[]
+  projectId?: number
 }) {
+  const router = useRouter()
   const activeCount = countActiveFilters(filters)
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [title, setTitle] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const closeSave = () => {
+    setSaveOpen(false)
+    setSaveError(null)
+  }
+
+  const saveFilter = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const trimmed = title.trim()
+    if (!trimmed) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const saved = await createSavedFilter(trimmed, {
+        search: filters.search.trim(),
+        show_done: filters.showDone,
+        priority: filters.priority,
+        label_ids: filters.labelIds,
+        project_ids: projectId !== undefined ? [projectId] : [],
+        due_from: null,
+        due_to: null,
+      })
+      closeSave()
+      setTitle("")
+      toast.success(`Saved filter ${saved.title}`, {
+        action: { label: "Open", onClick: () => router.push(`/filters/${saved.id}`) },
+      })
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save the filter")
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const availableLabels = useMemo(() => {
     const map = new Map<number, Label>()
@@ -72,7 +117,8 @@ export function FiltersPopover({
   }
 
   return (
-    <Popover>
+    <>
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
       <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="gap-2" />}>
         <Filter className="h-4 w-4" />
         Filters
@@ -152,7 +198,22 @@ export function FiltersPopover({
           )}
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2">
+          {activeCount > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPopoverOpen(false)
+                setSaveOpen(true)
+              }}
+            >
+              Save as filter
+            </Button>
+          ) : (
+            <span />
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -165,5 +226,27 @@ export function FiltersPopover({
         </div>
       </PopoverContent>
     </Popover>
+
+    <Dialog open={saveOpen} onOpenChange={(open) => (open ? setSaveOpen(true) : closeSave())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Save as filter</DialogTitle>
+          <DialogDescription>Keep these filters as a saved view in the sidebar.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => void saveFilter(event)} className="space-y-4">
+          <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Filter title" aria-label="Filter title" autoFocus />
+          {saveError ? <p role="alert" className="text-sm text-destructive">{saveError}</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeSave}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving || !title.trim()}>
+              {saving ? "Saving..." : "Save"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+    </>
   )
 }

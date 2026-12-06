@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { fetchApiClient } from "@/lib/api-client"
+import { notifyProjectsChanged } from "@/lib/app-events"
 import type { Project, Task } from "@/lib/types"
 
 interface ProjectsClientProps {
@@ -38,7 +39,17 @@ export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClient
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const visibleProjects = showArchived ? projects : projects
+  const visibleProjects = projects
+
+  const toggleArchived = async (show: boolean) => {
+    setShowArchived(show)
+    try {
+      const response = await fetchApiClient(show ? "/v1/projects?include_archived=true" : "/v1/projects")
+      if (response.ok) setProjects((await response.json()) as Project[])
+    } catch {
+      // keep the current list when the refresh fails
+    }
+  }
 
   const orderedProjects = useMemo(() => {
     return [...visibleProjects].sort((a, b) => {
@@ -92,6 +103,7 @@ export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClient
 
       const project = (await response.json()) as Project
       setProjects((current) => [...current, project])
+      notifyProjectsChanged()
       setName("")
       setDescription("")
       setIsCreateOpen(false)
@@ -109,6 +121,14 @@ export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClient
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ is_favorite: favorite }),
     })
+  }
+
+  const handleProjectUpdated = (updated: Project) => {
+    setProjects((current) => current.map((project) => (project.id === updated.id ? updated : project)))
+  }
+
+  const handleProjectDeleted = (deleted: Project) => {
+    setProjects((current) => current.filter((project) => project.id !== deleted.id))
   }
 
   const handleTaskUpdate = (updatedTask: Task) => {
@@ -154,16 +174,18 @@ export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClient
       <div className="space-y-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
-            <Checkbox id="showArchived" checked={showArchived} onCheckedChange={(checked) => setShowArchived(Boolean(checked))} />
+            <Checkbox id="showArchived" checked={showArchived} onCheckedChange={(checked) => void toggleArchived(Boolean(checked))} />
             <label htmlFor="showArchived" className="cursor-pointer text-sm font-medium leading-none text-foreground">
               Show Archived
             </label>
           </div>
 
           <div className="flex items-center gap-3">
-            <Button variant="outline" className="gap-2" disabled>
-              <Filter className="h-4 w-4" />
-              New Saved Filter
+            <Button variant="outline" className="gap-2" asChild>
+              <Link href="/filters/new">
+                <Filter className="h-4 w-4" />
+                New Saved Filter
+              </Link>
             </Button>
             <Button className="gap-2 bg-blue-600 text-white hover:bg-blue-700" onClick={() => setIsCreateOpen(true)}>
               <Plus className="h-4 w-4" />
@@ -243,6 +265,9 @@ export function ProjectsClient({ initialProjects, initialTasks }: ProjectsClient
                 isFavorite={project.is_favorite}
                 isActive={false}
                 onToggleFavorite={handleProjectFavorite}
+                project={project}
+                onProjectUpdated={handleProjectUpdated}
+                onProjectDeleted={handleProjectDeleted}
               />
             ))}
             {orderedProjects.length === 0 ? (

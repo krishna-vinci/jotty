@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { HelpCircle, Loader2, Mic, Plus, Square, Wand2 } from "lucide-react"
 
 import { DraftReviewCard } from "@/components/draft-review-card"
@@ -38,6 +38,20 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
   const [draftSummary, setDraftSummary] = useState<string | null>(null)
   const [draftTasks, setDraftTasks] = useState<DraftTask[]>([])
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null)
+
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("new") !== "1") return
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus()
+      const params = new URLSearchParams(window.location.search)
+      params.delete("new")
+      const query = params.toString()
+      window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`)
+    }, 100)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const hasDrafts = draftTasks.length > 0
   const projectLookup = useMemo(
@@ -315,6 +329,8 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
           </div>
 
           <Input
+            ref={inputRef}
+            data-task-input="true"
             type="text"
             placeholder="Add a task... (Try: Buy milk +Groceries !1 tomorrow)"
             value={inputValue}

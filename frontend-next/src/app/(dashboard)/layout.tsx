@@ -1,5 +1,6 @@
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
+import { CommandPaletteProvider } from "@/components/command-palette"
 import { DashboardTopNav } from "@/components/dashboard-top-nav"
 import { Header } from "@/components/header"
 import { UserPreferencesProvider } from "@/components/user-preferences-provider"
@@ -28,6 +29,7 @@ export default async function DashboardLayout({
 
   return (
     <UserPreferencesProvider initialTimezone={timezone}>
+      <CommandPaletteProvider>
       <SidebarProvider>
         <div className="flex h-screen w-full flex-col overflow-hidden">
           <Header userInitial={userInitial} username={username} />
@@ -42,6 +44,7 @@ export default async function DashboardLayout({
           </div>
         </div>
       </SidebarProvider>
+      </CommandPaletteProvider>
     </UserPreferencesProvider>
   )
 }

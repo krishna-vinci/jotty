@@ -6,6 +6,8 @@ export interface Project {
   is_persistent: boolean
   is_favorite: boolean
   created_at: string
+  color: string | null
+  archived_at: string | null
 }
 
 export interface Label {
@@ -128,4 +130,42 @@ export interface TotpStatus {
 export interface TotpEnrollment {
   url: string
   secret: string
+}
+
+export interface SavedFilterCriteria {
+  search: string
+  show_done: boolean
+  priority: number | null
+  label_ids: number[]
+  project_ids: number[]
+  due_from: string | null
+  due_to: string | null
+}
+
+export interface SavedFilter {
+  id: number
+  title: string
+  filters: Partial<SavedFilterCriteria>
+  created_at: string
+  updated_at: string
+}
+
+export interface NotificationItem {
+  id: number
+  kind: string
+  task_id: number
+  task_title: string
+  created_at: string
+  unread: boolean
+}
+
+export interface NotificationFeed {
+  items: NotificationItem[]
+  unread_count: number
+}
+
+export interface SearchResults {
+  tasks: Task[]
+  projects: Project[]
+  labels: Label[]
 }

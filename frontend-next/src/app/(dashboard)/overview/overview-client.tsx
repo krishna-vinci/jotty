@@ -166,6 +166,9 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                             isFavorite={project.is_favorite}
                             isActive={false}
                             onToggleFavorite={handleProjectFavorite}
+                            project={project}
+                            onProjectUpdated={(updated) => setProjects(prev => prev.map(p => p.id === updated.id ? updated : p))}
+                            onProjectDeleted={(deleted) => setProjects(prev => prev.filter(p => p.id !== deleted.id))}
                         />
                     ))}
                     {projects.length === 0 && (
