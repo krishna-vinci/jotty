@@ -1,12 +1,13 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { HelpCircle, Loader2, Mic, Plus, Wand2 } from "lucide-react"
+import { HelpCircle, Loader2, Mic, Plus, Square, Wand2 } from "lucide-react"
 
 import { DraftReviewCard } from "@/components/draft-review-card"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { parseQuickAdd } from "@/lib/quick-add-parser"
 import { fetchApiClient } from "@/lib/api-client"
 import type { DraftTask, Label, Project, Task } from "@/lib/types"
@@ -333,29 +334,48 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
         </div>
 
         <div className="flex items-center gap-2">
-          <Button onClick={() => void handleAdd()} disabled={hasDrafts} className="gap-2 bg-blue-600 hover:bg-blue-600/90">
+          <Button onClick={() => void handleAdd()} disabled={hasDrafts} className="gap-2">
             <Plus className="h-4 w-4" />
             Add
           </Button>
 
-          <Button variant="outline" onClick={() => void handleAIMagic()} disabled={aiLoading || !inputValue.trim() || hasDrafts} className="gap-2">
-            {aiLoading ? <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> : <Wand2 className="h-4 w-4 text-blue-600" />}
-            <span className="hidden sm:inline">AI Magic</span>
-          </Button>
-        </div>
-      </div>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  aria-label="AI Magic"
+                  onClick={() => void handleAIMagic()}
+                  disabled={aiLoading || !inputValue.trim() || hasDrafts}
+                />
+              }
+            >
+              {aiLoading ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Wand2 className="h-4 w-4 text-primary" />}
+            </TooltipTrigger>
+            <TooltipContent>AI Magic</TooltipContent>
+          </Tooltip>
 
-      <div className="flex justify-center">
-        <Button
-          type="button"
-          variant={isRecording ? "destructive" : "secondary"}
-          onClick={() => void toggleRecording()}
-          disabled={aiLoading || hasDrafts}
-          className="rounded-full px-6"
-        >
-          {aiLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Mic className="h-5 w-5" />}
-          {aiLoading ? "Processing..." : isRecording ? "Stop Recording" : "Record Brain Dump"}
-        </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={isRecording ? "destructive" : "outline"}
+                  aria-label={isRecording ? "Stop recording" : "Record Brain Dump"}
+                  onClick={() => void toggleRecording()}
+                  disabled={aiLoading || hasDrafts}
+                  className={isRecording ? "animate-pulse" : undefined}
+                />
+              }
+            >
+              {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : isRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </TooltipTrigger>
+            <TooltipContent>{aiLoading ? "Processing..." : isRecording ? "Stop recording" : "Record Brain Dump"}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
 
       {error ? <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div> : null}

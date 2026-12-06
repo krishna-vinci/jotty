@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { toast } from "sonner"
@@ -56,12 +57,16 @@ export function Header({ userInitial, username }: HeaderProps) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-4 border-b bg-background px-4 w-full z-50">
       <SidebarTrigger className="md:flex" />
-      <div className="flex items-center gap-2 font-semibold text-lg text-primary mr-2 flex-shrink-0">
+      <Link
+        href="/overview"
+        aria-label="Jotty - go to overview"
+        className="flex items-center gap-2 font-semibold text-lg text-primary mr-2 flex-shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <div className="h-6 w-6 rounded-sm bg-primary text-primary-foreground flex items-center justify-center">
           <span className="text-xs font-bold">J</span>
         </div>
         <span className="hidden sm:inline-block">Jotty</span>
-      </div>
+      </Link>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-4">
         <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground rounded-full">

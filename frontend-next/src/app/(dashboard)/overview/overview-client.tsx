@@ -85,10 +85,7 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
 
     return (
         <div className="space-y-8">
-            <div className="space-y-1.5">
-                <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
-                <p className="text-sm text-muted-foreground">Capture tasks quickly, keep active work visible, and jump into projects without losing context.</p>
-            </div>
+            <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
             <Card className="w-full border-none shadow-none bg-card/40">
                 <CardContent className="p-2 pb-2">
                     <TaskInput onTaskAdd={handleTaskAdd} projects={projects} />
@@ -108,10 +105,7 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                 <Card className="w-full border-none shadow-sm dark:shadow-[0_2px_8px_rgba(0,0,0,0.2)] bg-card">
                     <CardContent className="p-5 pb-4">
                         <div className="mb-3 ml-1 flex items-center justify-between gap-3">
-                            <div>
-                                <h2 className="text-[15px] font-semibold text-card-foreground">Current Tasks</h2>
-                                <p className="text-xs text-muted-foreground">Your open work, recent additions, and anything ready for action.</p>
-                            </div>
+                            <h2 className="text-[15px] font-semibold text-card-foreground">Current Tasks</h2>
                             <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
                                 {tasks.length} task{tasks.length === 1 ? "" : "s"}
                             </span>
