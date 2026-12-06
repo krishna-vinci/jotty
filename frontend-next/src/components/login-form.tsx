@@ -18,6 +18,7 @@ export function LoginForm({
   const [username, setUsername] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [rememberDevice, setRememberDevice] = useState(false)
   const [passcode, setPasscode] = useState("")
   const [partialToken, setPartialToken] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -37,18 +38,16 @@ export function LoginForm({
     return res.text().catch(() => "")
   }
 
-  const finishLogin = (token: string) => {
-    document.cookie = `jotty_token=${token}; path=/; max-age=86400; SameSite=Lax`
-
-    router.push("/overview")
+  const finishLogin = () => {
+    router.replace("/overview")
     router.refresh()
   }
 
   const loginWithCredentials = async (usernameValue: string, passwordValue: string) => {
-    const res = await fetch(`${apiUrl}/v1/auth/login`, {
+    const res = await fetch(`/api/v1/auth/browser/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: usernameValue, password: passwordValue }),
+      body: JSON.stringify({ username: usernameValue, password: passwordValue, remember_device: rememberDevice }),
     })
 
     const responseBody = await readResponseBody(res)
@@ -67,14 +66,15 @@ export function LoginForm({
 
     if (responseBody.totp_required && responseBody.partial_token) {
       setPartialToken(String(responseBody.partial_token))
+      setIsLoading(false)
       return
     }
 
-    if (!("token" in responseBody) || !responseBody.token) {
+    if (responseBody.signed_in !== true) {
       throw new Error("Unexpected login response from server")
     }
 
-    finishLogin(String(responseBody.token))
+    finishLogin()
   }
 
   const loginWithTotp = async () => {
@@ -82,7 +82,7 @@ export function LoginForm({
       throw new Error("Missing TOTP session")
     }
 
-    const res = await fetch(`${apiUrl}/v1/auth/login/totp`, {
+    const res = await fetch(`/api/v1/auth/browser/login/totp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ partial_token: partialToken, passcode }),
@@ -98,11 +98,11 @@ export function LoginForm({
       throw new Error(res.statusText || "Verification failed")
     }
 
-    if (typeof responseBody !== "object" || responseBody === null || !("token" in responseBody) || !responseBody.token) {
+    if (typeof responseBody !== "object" || responseBody === null || responseBody.signed_in !== true) {
       throw new Error("Unexpected verification response from server")
     }
 
-    finishLogin(String(responseBody.token))
+    finishLogin()
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -248,6 +248,17 @@ export function LoginForm({
                   />
                 </div>
               ) : null}
+              {!partialToken && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0"
+                    checked={rememberDevice}
+                    onChange={(event) => setRememberDevice(event.target.checked)}
+                  />
+                  Keep me signed in on this device
+                </label>
+              )}
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading
                   ? partialToken

@@ -4,6 +4,7 @@ import { DashboardTopNav } from "@/components/dashboard-top-nav"
 import { Header } from "@/components/header"
 import { UserPreferencesProvider } from "@/components/user-preferences-provider"
 import { fetchApiServer } from "@/lib/api-server"
+import { redirect } from "next/navigation"
 
 export default async function DashboardLayout({
   children,
@@ -15,6 +16,8 @@ export default async function DashboardLayout({
   let timezone = "UTC"
 
   const meResponse = await fetchApiServer("/v1/auth/me", { cache: "no-store" })
+
+  if (meResponse.status === 401 || meResponse.status === 403) redirect("/login")
 
   if (meResponse.ok) {
     const me = await meResponse.json()

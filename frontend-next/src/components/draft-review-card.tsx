@@ -15,6 +15,7 @@ type EditableDraft = Required<Pick<DraftTask, "content">> & {
   tags: string[]
   priority: number | null
   due_at: string | null
+  reminder_times: string[]
   repeat_rule: string | null
   selected: boolean
   editing: boolean
@@ -25,9 +26,10 @@ interface DraftReviewCardProps {
   tasks: DraftTask[]
   onConfirm: (tasks: DraftTask[]) => void
   onCancel: () => void
+  saving: boolean
 }
 
-export function DraftReviewCard({ summary, tasks, onConfirm, onCancel }: DraftReviewCardProps) {
+export function DraftReviewCard({ summary, tasks, onConfirm, onCancel, saving }: DraftReviewCardProps) {
   const { timezone } = useUserPreferences()
   const [drafts, setDrafts] = useState<EditableDraft[]>(() =>
       tasks.map((task) => ({
@@ -36,6 +38,7 @@ export function DraftReviewCard({ summary, tasks, onConfirm, onCancel }: DraftRe
         tags: task.tags ?? [],
         priority: task.priority ?? null,
         due_at: task.due_at ?? null,
+        reminder_times: task.reminder_times ?? [],
         repeat_rule: task.repeat_rule ?? null,
         selected: true,
         editing: false,
@@ -63,6 +66,7 @@ export function DraftReviewCard({ summary, tasks, onConfirm, onCancel }: DraftRe
           tags: draft.tags,
           priority: draft.priority,
           due_at: draft.due_at,
+          reminder_times: draft.reminder_times,
           repeat_rule: draft.repeat_rule,
         }))
     )
@@ -126,7 +130,7 @@ export function DraftReviewCard({ summary, tasks, onConfirm, onCancel }: DraftRe
                   </button>
                 )}
 
-                {(draft.project_name || draft.tags.length > 0 || draft.priority || draft.due_at || draft.repeat_rule) && (
+                {(draft.project_name || draft.tags.length > 0 || draft.priority || draft.due_at || draft.reminder_times.length > 0 || draft.repeat_rule) && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {draft.project_name ? (
                       <span className="rounded-sm bg-blue-500/15 px-1.5 py-0.5 text-[11px] font-medium text-blue-600">
@@ -143,6 +147,11 @@ export function DraftReviewCard({ summary, tasks, onConfirm, onCancel }: DraftRe
                         {formatDateTimeInTimeZone(draft.due_at, timezone)}
                       </span>
                     ) : null}
+                    {draft.reminder_times.map((reminder) => (
+                      <span key={reminder} className="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        Reminder · {formatDateTimeInTimeZone(reminder, timezone)}
+                      </span>
+                    ))}
                     {draft.repeat_rule ? (
                       <span className="rounded-sm bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">
                         {draft.repeat_rule}
@@ -184,10 +193,10 @@ export function DraftReviewCard({ summary, tasks, onConfirm, onCancel }: DraftRe
         </Button>
 
         <div className="flex w-full items-center gap-2 sm:w-auto">
-          <Button type="button" variant="outline" onClick={onCancel} className="flex-1 sm:flex-none">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={saving} className="flex-1 sm:flex-none">
             Cancel
           </Button>
-          <Button type="button" onClick={handleConfirm} disabled={selectedCount === 0} className="flex-1 sm:flex-none">
+          <Button type="button" onClick={handleConfirm} disabled={saving || selectedCount === 0} className="flex-1 sm:flex-none">
             Add {selectedCount} task{selectedCount === 1 ? "" : "s"}
           </Button>
         </div>

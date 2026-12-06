@@ -26,7 +26,19 @@ else
 fi
 
 if [ "${DEV_HTTPS:-false}" = "true" ]; then
-  exec npm run dev -- --hostname 0.0.0.0 --port 5173 --experimental-https
+  HTTPS_ARGS="--experimental-https"
+
+  if [ -n "${DEV_HTTPS_KEY_FILE:-}" ] && [ -n "${DEV_HTTPS_CERT_FILE:-}" ] && [ -f "${DEV_HTTPS_KEY_FILE}" ] && [ -f "${DEV_HTTPS_CERT_FILE}" ]; then
+    HTTPS_ARGS="$HTTPS_ARGS --experimental-https-key $DEV_HTTPS_KEY_FILE --experimental-https-cert $DEV_HTTPS_CERT_FILE"
+
+    if [ -n "${DEV_HTTPS_CA_FILE:-}" ] && [ -f "${DEV_HTTPS_CA_FILE}" ]; then
+      HTTPS_ARGS="$HTTPS_ARGS --experimental-https-ca $DEV_HTTPS_CA_FILE"
+    fi
+  elif [ -n "${DEV_HTTPS_KEY_FILE:-}" ] || [ -n "${DEV_HTTPS_CERT_FILE:-}" ]; then
+    echo "Custom HTTPS cert files not found, falling back to Next.js generated development certificate..."
+  fi
+
+  exec sh -c "npm run dev -- --hostname 0.0.0.0 --port 5173 $HTTPS_ARGS"
 fi
 
 exec npm run dev -- --hostname 0.0.0.0 --port 5173

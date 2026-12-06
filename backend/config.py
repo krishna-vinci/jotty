@@ -1,4 +1,5 @@
 import os
+from typing import Literal
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,9 +28,18 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o-mini"
     OPENAI_MAX_TOKENS: int = 1500
     OPENAI_TEMPERATURE: float = 0.3
+    PI_DRAFT_URL: str = ""
+
+    # Independent OpenAI-compatible speech-to-text provider.
+    STT_BASE_URL: str = "http://speaches:8000/v1"
+    STT_API_KEY: str | None = None
+    STT_MODEL: str = "Systran/faster-whisper-tiny.en"
+    STT_PROVIDER: Literal["whisper", "parakeet"] = "whisper"
+    VLM_RUN_API_KEY: str | None = None
 
     # Notifications
     PUBLIC_URL: str | None = None
+    WEBHOOK_PUBLIC_URL: str | None = None
     TELEGRAM_BOT_TOKEN: str | None = None
     TELEGRAM_BOT_USERNAME: str | None = None
     TELEGRAM_WEBHOOK_SECRET: str | None = None
@@ -37,7 +47,9 @@ class Settings(BaseSettings):
     TELEGRAM_LINK_TOKEN_TTL_MINUTES: int = 15
     NOTIFICATION_SCAN_INTERVAL_SECONDS: int = 60
     NOTIFICATION_DELIVERY_BATCH_SIZE: int = 50
-    NTFY_URL: str | None = None
+    WEB_PUSH_VAPID_PUBLIC_KEY: str | None = None
+    WEB_PUSH_VAPID_PRIVATE_KEY: str | None = None
+    WEB_PUSH_SUBJECT: str | None = None
 
     # Auth / JWT
     AUTH_PROVIDER: str = "local"

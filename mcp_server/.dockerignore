@@ -1,0 +1,5 @@
+app-openapi.json
+bin
+*.log
+.env
+.env.*

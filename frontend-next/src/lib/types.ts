@@ -54,6 +54,7 @@ export interface DraftTask {
   tags?: string[]
   priority?: number | null
   due_at?: string | null
+  reminder_times?: string[]
   repeat_rule?: string | null
 }
 

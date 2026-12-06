@@ -32,6 +32,8 @@ class User(Base):
     status = Column(SmallInteger, default=0, nullable=False)
     is_admin = Column(Boolean, default=False, nullable=False)
     timezone = Column(String(64), default="UTC", nullable=False)
+    integration_api_enabled = Column(Boolean, default=False, nullable=False)
+    integration_write_enabled = Column(Boolean, default=False, nullable=False)
     telegram_chat_id = Column(String(64), nullable=True, unique=True, index=True)
     telegram_username = Column(String(250), nullable=True)
     telegram_linked_at = Column(DateTime, nullable=True)
@@ -56,6 +58,15 @@ class User(Base):
     project_shares = relationship(
         "ProjectUserShare", back_populates="user", cascade="all, delete-orphan"
     )
+
+
+class BrowserSession(Base):
+    __tablename__ = "browser_sessions"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    idle_expires_at = Column(DateTime, nullable=False)
+    absolute_expires_at = Column(DateTime, nullable=False)
 
 
 class UserTOTP(Base):
@@ -90,6 +101,26 @@ class UserToken(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="tokens")
+
+
+class IntegrationToken(Base):
+    """Personal integration credentials. Only the SHA-256 digest is persisted."""
+
+    __tablename__ = "integration_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = Column(String(100), nullable=False)
+    prefix = Column(String(12), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+    user = relationship("User")
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +345,7 @@ class NotificationDelivery(Base):
     channel = Column(String(32), nullable=False, index=True)
     status = Column(String(32), default="pending", nullable=False, index=True)
     attempts = Column(Integer, default=0, nullable=False)
+    next_attempt_at = Column(DateTime, nullable=True, index=True)
     last_error = Column(Text, nullable=True)
     sent_at = Column(DateTime, nullable=True)
     failed_at = Column(DateTime, nullable=True)
@@ -322,6 +354,53 @@ class NotificationDelivery(Base):
 
     event = relationship("NotificationEvent", back_populates="deliveries")
     user = relationship("User")
+
+
+class WebPushSubscription(Base):
+    __tablename__ = "web_push_subscriptions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    endpoint = Column(Text, nullable=False, unique=True)
+    p256dh_key = Column(String(128), nullable=False)
+    auth_key = Column(String(64), nullable=False)
+    user_agent = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+
+
+class WebPushDelivery(Base):
+    __tablename__ = "web_push_deliveries"
+    __table_args__ = (
+        UniqueConstraint("event_id", "subscription_id", name="uq_web_push_delivery_event_subscription"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(
+        Integer, ForeignKey("notification_events.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    subscription_id = Column(
+        Integer, ForeignKey("web_push_subscriptions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status = Column(String(32), default="pending", nullable=False, index=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    next_attempt_at = Column(DateTime, nullable=True, index=True)
+    last_error = Column(Text, nullable=True)
+    sent_at = Column(DateTime, nullable=True)
+    failed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    event = relationship("NotificationEvent")
+    user = relationship("User")
+    subscription = relationship("WebPushSubscription")
 
 
 # ---------------------------------------------------------------------------

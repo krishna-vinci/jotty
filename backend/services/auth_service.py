@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -11,6 +11,7 @@ from sqlalchemy.future import select
 from backend.config import settings
 from backend.db import get_db
 from backend.models import User
+from backend.services.browser_sessions import COOKIE_NAME, TOKEN_PREFIX, browser_session_user, require_same_origin
 
 # ---------------------------------------------------------------------------
 # Password hashing
@@ -68,32 +69,35 @@ def decode_jwt(token: str) -> dict:
 # FastAPI dependency — resolves the current authenticated user
 # ---------------------------------------------------------------------------
 
-bearer_scheme = HTTPBearer()
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    token = credentials.credentials
-
-    claims = decode_jwt(token)
-
-    # Partial tokens (mid-TOTP flow) must not grant full access
-    if claims.get("totp_pending"):
+    token = credentials.credentials if credentials else request.cookies.get(COOKIE_NAME)
+    if not token:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="TOTP verification required",
+            status_code=401, detail="Not authenticated", headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user_id = claims.get("id")
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims"
-        )
-
-    result = await db.execute(select(User).where(User.id == int(user_id)))
-    user: Optional[User] = result.scalars().first()
+    if token.startswith(TOKEN_PREFIX):
+        if credentials is None:
+            require_same_origin(request)
+        # Web Push checks run while the page is idle and do not count as app activity.
+        renew = not request.url.path.startswith(f"{settings.API_V1_STR}/notifications/push/")
+        user = await browser_session_user(db, token, renew=renew)
+    else:
+        claims = decode_jwt(token)
+        if claims.get("totp_pending"):
+            raise HTTPException(status_code=401, detail="TOTP verification required")
+        user_id = claims.get("id")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token claims")
+        result = await db.execute(select(User).where(User.id == int(user_id)))
+        user = result.scalars().first()
 
     if not user:
         raise HTTPException(

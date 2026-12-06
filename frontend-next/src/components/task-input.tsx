@@ -120,6 +120,7 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
     tags?: string[]
     priority?: number | null
     dueDate?: string | Date | null
+    reminderTimes?: string[]
     repeatRule?: string | null
   }) => {
     const projectId = payload.projectName ? projectLookup.get(payload.projectName.toLowerCase()) ?? null : defaultProjectId
@@ -133,6 +134,7 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
         priority: payload.priority ?? null,
         due_date: payload.dueDate ? new Date(payload.dueDate).toISOString() : null,
         repeat_rule: payload.repeatRule ?? null,
+        ...(payload.reminderTimes?.length && { reminders: payload.reminderTimes.map((reminder) => ({ reminder })) }),
       }),
     })
 
@@ -288,6 +290,7 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
           tags: draft.tags,
           priority: draft.priority,
           dueDate: draft.due_at,
+          reminderTimes: draft.reminder_times,
           repeatRule: draft.repeat_rule,
         })
         onTaskAdd(task)
@@ -364,6 +367,7 @@ export function TaskInput({ onTaskAdd, projects, defaultProjectId = null }: Task
           tasks={draftTasks}
           onConfirm={(tasks) => void handleDraftsConfirmed(tasks)}
           onCancel={resetDrafts}
+          saving={aiLoading}
         />
       ) : null}
     </div>

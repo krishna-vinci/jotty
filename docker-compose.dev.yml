@@ -12,8 +12,17 @@ services:
       - OPENAI_MODEL=${OPENAI_MODEL}
       - OPENAI_MAX_TOKENS=${OPENAI_MAX_TOKENS}
       - OPENAI_TEMPERATURE=${OPENAI_TEMPERATURE}
-      - NTFY_URL=${NTFY_URL}
+      - PI_DRAFT_URL=${PI_DRAFT_URL:-}
+      - STT_PROVIDER=${STT_PROVIDER:-whisper}
+      - VLM_RUN_API_KEY=${VLM_RUN_API_KEY:-}
+      - STT_BASE_URL=${STT_BASE_URL:-http://speaches:8000/v1}
+      - STT_API_KEY=${STT_API_KEY:-}
+      - STT_MODEL=${STT_MODEL:-Systran/faster-whisper-tiny.en}
+      - WEB_PUSH_VAPID_PUBLIC_KEY=${WEB_PUSH_VAPID_PUBLIC_KEY:-}
+      - WEB_PUSH_VAPID_PRIVATE_KEY=${WEB_PUSH_VAPID_PRIVATE_KEY:-}
+      - WEB_PUSH_SUBJECT=${WEB_PUSH_SUBJECT:-}
       - PUBLIC_URL=${PUBLIC_URL}
+      - WEBHOOK_PUBLIC_URL=${WEBHOOK_PUBLIC_URL}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
       - TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME}
       - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET}
@@ -38,6 +47,26 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+    networks: [default, pi-draft]
+
+  pi-draft:
+    profiles: ["pi"]
+    build: ./pi-draft
+    environment:
+      PI_CODING_AGENT_DIR: /pi-agent
+    volumes:
+      - ${PI_AGENT_DIR:-./pi-agent}:/pi-agent
+      - pi-draft-state:/state
+    networks: [pi-draft]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   frontend:
     build:
       context: ./frontend-next
@@ -54,8 +83,13 @@ services:
       - INTERNAL_API_URL=http://backend:8000
       - NEXT_PUBLIC_SITE_URL=${PUBLIC_URL}
       - DEV_HTTPS=${DEV_HTTPS:-false}
+      - DEV_HTTPS_CERT_FILE=${DEV_HTTPS_CERT_FILE:-}
+      - DEV_HTTPS_KEY_FILE=${DEV_HTTPS_KEY_FILE:-}
+      - DEV_HTTPS_CA_FILE=${DEV_HTTPS_CA_FILE:-}
+      - DEV_ALLOWED_ORIGINS=${DEV_ALLOWED_ORIGINS:-localhost,127.0.0.1,0.0.0.0}
     volumes:
       - ./frontend-next:/app
+      - ./certs:/app/certs:ro
       - frontend_node_modules:/app/node_modules
     working_dir: /app
     command: sh ./scripts/dev-entrypoint.sh
@@ -92,7 +126,11 @@ services:
       retries: 3
       start_period: 5s
 
+networks:
+  pi-draft:
+
 volumes:
+  pi-draft-state:
   postgres_data:
   hf-hub-cache:
   frontend_node_modules:

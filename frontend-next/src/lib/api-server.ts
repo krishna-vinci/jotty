@@ -14,7 +14,7 @@ export async function fetchApiServer(endpoint: string, options: RequestInit = {}
   const url = `${baseUrl}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
   
   const cookieStore = await cookies();
-  const token = cookieStore.get("jotty_token")?.value || "";
+  const token = cookieStore.get("__Host-jotty_session")?.value || cookieStore.get("jotty_token")?.value;
   
   const headers = new Headers(options.headers);
   if (token) {

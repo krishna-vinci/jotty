@@ -11,7 +11,7 @@ from backend.config import settings
 from backend.db import engine, async_session
 from backend.models import Base, Project, User
 from backend.services.auth_service import hash_password, verify_password
-from backend.services.notification_service import notification_worker
+from backend.services.notification_service import notification_worker, notification_channels_available
 
 
 @asynccontextmanager
@@ -88,7 +88,7 @@ async def lifespan(app: FastAPI):
             await session.commit()
             print("Inbox project ensured.")
 
-    if settings.TELEGRAM_BOT_TOKEN:
+    if notification_channels_available():
         worker_task = asyncio.create_task(notification_worker(async_session))
 
     yield
@@ -123,17 +123,25 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 from backend.api import router as api_router
 from backend.routers.auth import router as auth_router
+from backend.routers.draft_models import router as draft_models_router
 from backend.routers.notifications import router as notifications_router
 from backend.routers.notifications import webhook_router as notifications_webhook_router
 from backend.routers.totp import router as totp_router
 from backend.routers.export import router as export_router
+from backend.routers.integrations import router as integrations_router
+from backend.routers.push import router as push_router
+from backend.external_api import external_app
 
 app.include_router(api_router, prefix="/v1")
 app.include_router(auth_router, prefix="/v1")
+app.include_router(draft_models_router, prefix="/v1")
 app.include_router(notifications_router, prefix="/v1")
 app.include_router(notifications_webhook_router, prefix="/v1")
 app.include_router(totp_router, prefix="/v1")
 app.include_router(export_router, prefix="/v1")
+app.include_router(integrations_router, prefix="/v1")
+app.include_router(push_router, prefix="/v1")
+app.mount("/api/external", external_app)
 
 
 # ---------------------------------------------------------------------------

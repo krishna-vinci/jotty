@@ -1,0 +1,1736 @@
+[
+  {
+    "name": "list_tasks",
+    "method": "GET",
+    "path": "/tasks",
+    "layer": 1,
+    "description": "List visible tasks. Project/favorite filters run on the server; text/status/offset/limit filters run in this adapter.",
+    "parameters": [
+      {
+        "name": "favorite",
+        "in": "query"
+      },
+      {
+        "name": "project_id",
+        "in": "query"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "favorite": {
+          "type": "boolean",
+          "title": "Favorite"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "type": "string",
+          "description": "Case-insensitive substring in content/description."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "pending",
+            "completed"
+          ]
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_task",
+    "method": "GET",
+    "path": "/tasks/{task_id}",
+    "layer": 1,
+    "description": "Read a task, including labels, assignees, reminders, and subscription state.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id"
+      ]
+    }
+  },
+  {
+    "name": "create_task",
+    "method": "POST",
+    "path": "/tasks",
+    "layer": 2,
+    "description": "Create a task. Without project_id it goes to your Inbox. Use timezone-aware ISO dates and repeat_rule for recurrence.",
+    "parameters": [],
+    "body_fields": [
+      "content",
+      "description",
+      "status",
+      "project_id",
+      "tags",
+      "priority",
+      "due_date",
+      "repeat_after",
+      "repeat_mode",
+      "start_date",
+      "end_date",
+      "repeat_rule"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "title": "Content",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "status": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/TaskStatus"
+            }
+          ]
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Tags"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due Date"
+        },
+        "repeat_after": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat After"
+        },
+        "repeat_mode": {
+          "type": "integer",
+          "title": "Repeat Mode"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Date"
+        },
+        "repeat_rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Rule"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "content"
+      ],
+      "$defs": {
+        "TaskStatus": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "pending",
+            "completed"
+          ],
+          "title": "TaskStatus"
+        }
+      }
+    }
+  },
+  {
+    "name": "update_task",
+    "method": "PATCH",
+    "path": "/tasks/{task_id}",
+    "layer": 2,
+    "description": "Edit only supplied task fields. Explicit null clears nullable fields; omitted fields stay unchanged. Status: draft, pending, completed.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "content",
+      "description",
+      "status",
+      "project_id",
+      "tags",
+      "is_favorite",
+      "priority",
+      "due_date",
+      "repeat_rule",
+      "repeat_after",
+      "repeat_mode",
+      "start_date",
+      "end_date"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Content",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStatus"
+            }
+          ]
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Project Id"
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Tags"
+        },
+        "is_favorite": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Is Favorite"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Due Date"
+        },
+        "repeat_rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Rule"
+        },
+        "repeat_after": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat After"
+        },
+        "repeat_mode": {
+          "anyOf": [
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Repeat Mode"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Date"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id"
+      ],
+      "$defs": {
+        "TaskStatus": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "pending",
+            "completed"
+          ],
+          "title": "TaskStatus"
+        }
+      }
+    }
+  },
+  {
+    "name": "delete_task",
+    "method": "DELETE",
+    "path": "/tasks/{task_id}",
+    "layer": 3,
+    "description": "Permanently delete a task and its associated records.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id"
+      ]
+    }
+  },
+  {
+    "name": "list_projects",
+    "method": "GET",
+    "path": "/projects",
+    "layer": 1,
+    "description": "List owned and shared projects visible to your account.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_project",
+    "method": "GET",
+    "path": "/projects/{project_id}",
+    "layer": 1,
+    "description": "Read a project.",
+    "parameters": [
+      {
+        "name": "project_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "integer",
+          "title": "Project Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "project_id"
+      ]
+    }
+  },
+  {
+    "name": "create_project",
+    "method": "POST",
+    "path": "/projects",
+    "layer": 2,
+    "description": "Create a project.",
+    "parameters": [],
+    "body_fields": [
+      "name",
+      "description",
+      "prompt",
+      "is_persistent",
+      "is_favorite"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "Name",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prompt"
+        },
+        "is_persistent": {
+          "type": "boolean",
+          "title": "Is Persistent"
+        },
+        "is_favorite": {
+          "type": "boolean",
+          "title": "Is Favorite"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "update_project",
+    "method": "PATCH",
+    "path": "/projects/{project_id}",
+    "layer": 2,
+    "description": "Edit supplied project fields, including favorites and prompt.",
+    "parameters": [
+      {
+        "name": "project_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "name",
+      "description",
+      "prompt",
+      "is_persistent",
+      "is_favorite"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "integer",
+          "title": "Project Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Name",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prompt"
+        },
+        "is_persistent": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Is Persistent"
+        },
+        "is_favorite": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Is Favorite"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "project_id"
+      ]
+    }
+  },
+  {
+    "name": "list_labels",
+    "method": "GET",
+    "path": "/labels",
+    "layer": 1,
+    "description": "List your personal labels.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_label",
+    "method": "POST",
+    "path": "/labels",
+    "layer": 2,
+    "description": "Create a personal label.",
+    "parameters": [],
+    "body_fields": [
+      "title",
+      "description",
+      "hex_color"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "title": "Title",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "hex_color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hex Color"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ]
+    }
+  },
+  {
+    "name": "update_label",
+    "method": "PATCH",
+    "path": "/labels/{label_id}",
+    "layer": 2,
+    "description": "Edit a personal label.",
+    "parameters": [
+      {
+        "name": "label_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "title",
+      "description",
+      "hex_color"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "label_id": {
+          "type": "integer",
+          "title": "Label Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Title",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "hex_color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hex Color"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label_id"
+      ]
+    }
+  },
+  {
+    "name": "delete_label",
+    "method": "DELETE",
+    "path": "/labels/{label_id}",
+    "layer": 3,
+    "description": "Permanently delete a personal label and its task associations.",
+    "parameters": [
+      {
+        "name": "label_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "label_id": {
+          "type": "integer",
+          "title": "Label Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label_id"
+      ]
+    }
+  },
+  {
+    "name": "add_task_label",
+    "method": "POST",
+    "path": "/tasks/{task_id}/labels",
+    "layer": 2,
+    "description": "Attach one of your labels to an editable task.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      },
+      {
+        "name": "label_id",
+        "in": "query"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "label_id": {
+          "type": "integer",
+          "title": "Label Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "label_id"
+      ]
+    }
+  },
+  {
+    "name": "remove_task_label",
+    "method": "DELETE",
+    "path": "/tasks/{task_id}/labels/{label_id}",
+    "layer": 2,
+    "description": "Detach a personal label from an editable task.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      },
+      {
+        "name": "label_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "label_id": {
+          "type": "integer",
+          "title": "Label Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "label_id"
+      ]
+    }
+  },
+  {
+    "name": "add_task_assignee",
+    "method": "POST",
+    "path": "/tasks/{task_id}/assignees",
+    "layer": 3,
+    "description": "Assign a user who can access this task. Requires task edit access.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "user_id"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "user_id": {
+          "type": "integer",
+          "title": "User Id"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "user_id"
+      ]
+    }
+  },
+  {
+    "name": "remove_task_assignee",
+    "method": "DELETE",
+    "path": "/tasks/{task_id}/assignees/{user_id}",
+    "layer": 3,
+    "description": "Remove a task assignee. Requires task edit access.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      },
+      {
+        "name": "user_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "user_id": {
+          "type": "integer",
+          "title": "User Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "user_id"
+      ]
+    }
+  },
+  {
+    "name": "list_reminders",
+    "method": "GET",
+    "path": "/tasks/{task_id}/reminders",
+    "layer": 1,
+    "description": "List a task's reminders.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id"
+      ]
+    }
+  },
+  {
+    "name": "create_reminder",
+    "method": "POST",
+    "path": "/tasks/{task_id}/reminders",
+    "layer": 2,
+    "description": "Create a task reminder. Supply reminder as a UTC ISO date, e.g. 2026-12-01T09:00:00Z.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "reminder",
+      "relative_period",
+      "relative_to"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "reminder": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Reminder"
+        },
+        "relative_period": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relative Period"
+        },
+        "relative_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relative To"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id",
+        "reminder"
+      ]
+    }
+  },
+  {
+    "name": "update_reminder",
+    "method": "PUT",
+    "path": "/reminders/{reminder_id}",
+    "layer": 2,
+    "description": "Update supplied reminder fields.",
+    "parameters": [
+      {
+        "name": "reminder_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "reminder",
+      "relative_period",
+      "relative_to"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "reminder_id": {
+          "type": "integer",
+          "title": "Reminder Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "reminder": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            }
+          ],
+          "title": "Reminder"
+        },
+        "relative_period": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relative Period"
+        },
+        "relative_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Relative To"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reminder_id"
+      ]
+    }
+  },
+  {
+    "name": "delete_reminder",
+    "method": "DELETE",
+    "path": "/reminders/{reminder_id}",
+    "layer": 3,
+    "description": "Delete a task reminder.",
+    "parameters": [
+      {
+        "name": "reminder_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "reminder_id": {
+          "type": "integer",
+          "title": "Reminder Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reminder_id"
+      ]
+    }
+  },
+  {
+    "name": "subscribe_task",
+    "method": "POST",
+    "path": "/tasks/{task_id}/subscription",
+    "layer": 2,
+    "description": "Subscribe your account to task notifications.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id"
+      ]
+    }
+  },
+  {
+    "name": "unsubscribe_task",
+    "method": "DELETE",
+    "path": "/tasks/{task_id}/subscription",
+    "layer": 2,
+    "description": "Unsubscribe your account from task notifications.",
+    "parameters": [
+      {
+        "name": "task_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": "integer",
+          "title": "Task Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task_id"
+      ]
+    }
+  },
+  {
+    "name": "list_teams",
+    "method": "GET",
+    "path": "/teams",
+    "layer": 1,
+    "description": "List teams you own or belong to.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_team_members",
+    "method": "GET",
+    "path": "/teams/{team_id}/members",
+    "layer": 1,
+    "description": "List members of a visible team, including membership IDs.",
+    "parameters": [
+      {
+        "name": "team_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "team_id": {
+          "type": "integer",
+          "title": "Team Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "team_id"
+      ]
+    }
+  },
+  {
+    "name": "create_team",
+    "method": "POST",
+    "path": "/teams",
+    "layer": 2,
+    "description": "Create a team owned by your account.",
+    "parameters": [],
+    "body_fields": [
+      "name",
+      "description"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Name"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    }
+  },
+  {
+    "name": "add_team_member",
+    "method": "POST",
+    "path": "/teams/{team_id}/members",
+    "layer": 3,
+    "description": "Add a team member. Team owner or administrator only.",
+    "parameters": [
+      {
+        "name": "team_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "user_id",
+      "is_team_admin"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "team_id": {
+          "type": "integer",
+          "title": "Team Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "user_id": {
+          "type": "integer",
+          "title": "User Id"
+        },
+        "is_team_admin": {
+          "type": "boolean",
+          "title": "Is Team Admin"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "team_id",
+        "user_id"
+      ]
+    }
+  },
+  {
+    "name": "update_team_member",
+    "method": "PATCH",
+    "path": "/teams/{team_id}/members/{member_id}",
+    "layer": 3,
+    "description": "Change team administrator status. member_id is the membership ID, not a user ID.",
+    "parameters": [
+      {
+        "name": "team_id",
+        "in": "path"
+      },
+      {
+        "name": "member_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "is_team_admin"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "team_id": {
+          "type": "integer",
+          "title": "Team Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "member_id": {
+          "type": "integer",
+          "title": "Member Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "is_team_admin": {
+          "type": "boolean",
+          "title": "Is Team Admin"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "team_id",
+        "member_id",
+        "is_team_admin"
+      ]
+    }
+  },
+  {
+    "name": "remove_team_member",
+    "method": "DELETE",
+    "path": "/teams/{team_id}/members/{member_id}",
+    "layer": 3,
+    "description": "Remove a team member and their team-derived project access.",
+    "parameters": [
+      {
+        "name": "team_id",
+        "in": "path"
+      },
+      {
+        "name": "member_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "team_id": {
+          "type": "integer",
+          "title": "Team Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "member_id": {
+          "type": "integer",
+          "title": "Member Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "team_id",
+        "member_id"
+      ]
+    }
+  },
+  {
+    "name": "get_project_shares",
+    "method": "GET",
+    "path": "/projects/{project_id}/shares",
+    "layer": 1,
+    "description": "Inspect project shares. Requires project administrator access.",
+    "parameters": [
+      {
+        "name": "project_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "integer",
+          "title": "Project Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "project_id"
+      ]
+    }
+  },
+  {
+    "name": "share_project_user",
+    "method": "POST",
+    "path": "/projects/{project_id}/shares/users",
+    "layer": 3,
+    "description": "Grant or change user project access: read, write, or admin. Requires project admin access.",
+    "parameters": [
+      {
+        "name": "project_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "user_id",
+      "permission"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "integer",
+          "title": "Project Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "user_id": {
+          "type": "integer",
+          "title": "User Id"
+        },
+        "permission": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/SharePermission"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "project_id",
+        "user_id"
+      ],
+      "$defs": {
+        "SharePermission": {
+          "type": "string",
+          "enum": [
+            "read",
+            "write",
+            "admin"
+          ],
+          "title": "SharePermission"
+        }
+      }
+    }
+  },
+  {
+    "name": "share_project_team",
+    "method": "POST",
+    "path": "/projects/{project_id}/shares/teams",
+    "layer": 3,
+    "description": "Grant or change team project access: read, write, or admin. Requires project admin access.",
+    "parameters": [
+      {
+        "name": "project_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [
+      "team_id",
+      "permission"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "integer",
+          "title": "Project Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "team_id": {
+          "type": "integer",
+          "title": "Team Id"
+        },
+        "permission": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/SharePermission"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "project_id",
+        "team_id"
+      ],
+      "$defs": {
+        "SharePermission": {
+          "type": "string",
+          "enum": [
+            "read",
+            "write",
+            "admin"
+          ],
+          "title": "SharePermission"
+        }
+      }
+    }
+  },
+  {
+    "name": "list_users",
+    "method": "GET",
+    "path": "/users",
+    "layer": 1,
+    "description": "Look up user IDs for collaboration.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "parse_task_text",
+    "method": "POST",
+    "path": "/ingest/text",
+    "layer": 2,
+    "description": "Use configured AI to parse text into task drafts. Does not save tasks. May incur AI usage.",
+    "parameters": [],
+    "body_fields": [
+      "text"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "title": "Text",
+          "description": "Raw user text to parse into task drafts."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    }
+  },
+  {
+    "name": "export_data",
+    "method": "GET",
+    "path": "/export/json",
+    "layer": 1,
+    "description": "Export owned projects and tasks as JSON. This is not a complete backup of all application tables.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_backups",
+    "method": "GET",
+    "path": "/export/backups",
+    "layer": 1,
+    "description": "List your stored project/task snapshots.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_backup",
+    "method": "GET",
+    "path": "/export/backups/{snapshot_id}",
+    "layer": 1,
+    "description": "Read one of your stored project/task snapshots.",
+    "parameters": [
+      {
+        "name": "snapshot_id",
+        "in": "path"
+      }
+    ],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "snapshot_id": {
+          "type": "integer",
+          "title": "Snapshot Id",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "snapshot_id"
+      ]
+    }
+  },
+  {
+    "name": "create_backup",
+    "method": "POST",
+    "path": "/export/backups",
+    "layer": 3,
+    "description": "Create a project/task snapshot. Keeps seven snapshots and permanently prunes older snapshots.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_notification_preferences",
+    "method": "GET",
+    "path": "/notifications/telegram",
+    "layer": 1,
+    "description": "Read your Telegram notification preferences and link status. Does not reveal webhook secrets.",
+    "parameters": [],
+    "body_fields": [],
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_notification_preferences",
+    "method": "PATCH",
+    "path": "/notifications/telegram",
+    "layer": 2,
+    "description": "Update supplied Telegram preferences; unspecified preferences are preserved. Does not send a test message.",
+    "parameters": [],
+    "body_fields": [
+      "notifications_enabled",
+      "reminder_notifications",
+      "subscription_notifications",
+      "daily_digest_enabled",
+      "quiet_hours_start",
+      "quiet_hours_end"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "notifications_enabled": {
+          "type": "boolean",
+          "title": "Notifications Enabled"
+        },
+        "reminder_notifications": {
+          "type": "boolean",
+          "title": "Reminder Notifications"
+        },
+        "subscription_notifications": {
+          "type": "boolean",
+          "title": "Subscription Notifications"
+        },
+        "daily_digest_enabled": {
+          "type": "boolean",
+          "title": "Daily Digest Enabled"
+        },
+        "quiet_hours_start": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quiet Hours Start"
+        },
+        "quiet_hours_end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quiet Hours End"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+]

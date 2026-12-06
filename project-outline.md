@@ -26,7 +26,7 @@ AetherList is a minimal, high-intelligence task management system designed to el
 * **DB Indexing:** Lightweight background indexing (SQLite FTS5) to provide the AI with relevant task context without manual data entry.
 
 ### Notifications & Connectivity
-* **Dual-Channel Alerts:** Integration with **ntfy** for push notifications and **Telegram** for interactive two-way communication.
+* **Dual-Channel Alerts:** Browser **Web Push** for task reminders, with **Telegram** as an optional notification channel.
 * **MCP Server:** Provides a standardized interface for external agents (like Cursor or VS Code) to read/write tasks.
 * **Pluggable SDK:** Compatible with OpenAI-style endpoints (OpenAI, Anthropic, or local models via LM Studio/llama.cpp).
 
@@ -38,7 +38,7 @@ AetherList is a minimal, high-intelligence task management system designed to el
 1.  **Overview (Inbox):** The landing page. Rapid text/voice input bar + Today's focus.
 2.  **Projects:** Grouped view of tasks. Management of 2nd-layer prompts and persistence toggles.
 3.  **AI Mode:** Full-screen chat interface for deep-dive planning.
-4.  **Settings:** API keys, Base URLs, Telegram/ntfy tokens, and MCP configurations.
+4.  **Settings:** API keys, Base URLs, Telegram credentials and Web Push configuration, and MCP configurations.
 
 ### FastAPI Endpoints
 

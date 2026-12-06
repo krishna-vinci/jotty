@@ -94,14 +94,21 @@ export function TaskRow({
           </span>
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span
-            className={cn(
-              "text-[13.5px] leading-relaxed truncate",
-              isCompleted ? "text-muted-foreground line-through" : "text-card-foreground"
-            )}
-          >
-            {title}
-          </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              className={cn(
+                "min-w-0 flex-1 text-[13.5px] font-medium leading-relaxed truncate",
+                isCompleted ? "text-muted-foreground line-through" : "text-card-foreground"
+              )}
+            >
+              {title}
+            </span>
+            {labels?.length ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                {labels.map((label) => <LabelBadge key={label.id} label={label} className="rounded-sm px-1.5 py-0.5 text-[11px]" />)}
+              </div>
+            ) : null}
+          </div>
           {dueLabel || isRecurring ? (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {dueLabel ? <span className="rounded-sm bg-emerald-500/10 px-1.5 py-0.5">Due {dueLabel}</span> : null}
@@ -111,11 +118,6 @@ export function TaskRow({
                   Recurring
                 </span>
               ) : null}
-            </div>
-          ) : null}
-          {labels?.length ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              {labels.map((label) => <LabelBadge key={label.id} label={label} className="rounded-sm px-1.5 py-0.5 text-[11px]" />)}
             </div>
           ) : null}
         </div>

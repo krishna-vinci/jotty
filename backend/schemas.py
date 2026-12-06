@@ -52,11 +52,18 @@ class ProjectUpdate(BaseModel):
     @classmethod
     def validate_optional_project_name(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
-            return None
+            raise ValueError("name cannot be null")
         stripped = value.strip()
         if not stripped:
             raise ValueError("name must not be empty")
         return stripped
+
+    @field_validator("is_persistent", "is_favorite")
+    @classmethod
+    def reject_null_project_flags(cls, value: Optional[bool]) -> bool:
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
 
     @field_validator("description", "prompt")
     @classmethod
@@ -129,7 +136,7 @@ class LabelUpdate(BaseModel):
     @classmethod
     def normalize_optional_title(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
-            return None
+            raise ValueError("title cannot be null")
         stripped = value.strip()
         if not stripped:
             raise ValueError("title must not be empty")
@@ -176,6 +183,13 @@ class TaskReminderBase(BaseModel):
     relative_period: Optional[int] = None
     relative_to: Optional[str] = None
 
+    @field_validator("reminder")
+    @classmethod
+    def normalize_reminder_datetime(cls, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
 
 class TaskReminderCreate(TaskReminderBase):
     pass
@@ -185,6 +199,13 @@ class TaskReminderUpdate(BaseModel):
     reminder: Optional[datetime] = None
     relative_period: Optional[int] = None
     relative_to: Optional[str] = None
+
+    @field_validator("reminder")
+    @classmethod
+    def normalize_reminder_datetime(cls, value: Optional[datetime]) -> datetime:
+        if value is None:
+            raise ValueError("reminder cannot be null")
+        return TaskReminderBase.normalize_reminder_datetime(value)
 
 
 class TaskReminderResponse(TaskReminderBase):
@@ -240,6 +261,7 @@ class TaskBase(BaseModel):
 
 class TaskCreate(TaskBase):
     repeat_rule: Optional[str] = None
+    reminders: list[TaskReminderCreate] = Field(default_factory=list, max_length=20)
 
 
 class TaskUpdate(BaseModel):
@@ -256,6 +278,13 @@ class TaskUpdate(BaseModel):
     repeat_mode: Optional[int] = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
+
+    @field_validator("content", "status", "tags", "is_favorite", "repeat_mode")
+    @classmethod
+    def reject_null_required_fields(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
 
     @field_validator("due_date", "start_date", "end_date", mode="before")
     @classmethod
@@ -405,6 +434,8 @@ class AIDraftTask(BaseModel):
         default=None, description="Repeat interval expression"
     )
 
+    reminder_times: list[datetime] = Field(default_factory=list, max_length=20)
+
     @field_validator("content")
     @classmethod
     def validate_content(cls, value: str) -> str:
@@ -473,6 +504,20 @@ class AIDraftTask(BaseModel):
             except ValueError:
                 return None
         return None
+
+    @field_validator("reminder_times", mode="before")
+    @classmethod
+    def normalize_reminder_times(cls, value):
+        if not isinstance(value, list):
+            return []
+        reminders = []
+        for item in value[:20]:
+            if isinstance(item, str) and len(item.strip()) <= 10:
+                continue
+            parsed = cls.normalize_due_at(item)
+            if parsed is not None:
+                reminders.append(parsed)
+        return reminders
 
     @field_validator("repeat_rule")
     @classmethod
@@ -608,3 +653,4 @@ class ProjectTeamShareResponse(BaseModel):
 class ProjectSharesResponse(BaseModel):
     users: List[ProjectUserShareResponse] = Field(default_factory=list)
     teams: List[ProjectTeamShareResponse] = Field(default_factory=list)
+    

@@ -1,13 +1,15 @@
 "use client"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { User, Lock, Tags, Download, Upload, Bell } from 'lucide-react';
+import { User, Lock, Tags, Download, Upload, Bell, Cable, BrainCircuit } from 'lucide-react';
 import { cn } from "@/lib/utils";
 
 const navItems = [
     { href: '/settings/general',  label: 'General',              icon: User },
+    { href: '/settings/models', label: 'Models', icon: BrainCircuit },
     { href: '/settings/notifications', label: 'Notifications', icon: Bell },
     { href: '/settings/security', label: 'Security',      icon: Lock },
+    { href: '/settings/api',      label: 'External API',  icon: Cable },
     { href: '/settings/labels',   label: 'Labels',        icon: Tags },
     { href: '/settings/export',   label: 'Export & Backups',     icon: Download },
     { href: '/settings/import',   label: 'Import from services', icon: Upload },

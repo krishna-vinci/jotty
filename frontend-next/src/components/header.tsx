@@ -11,6 +11,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useRouter } from "next/navigation"
+import { useEffect } from "react"
+import { toast } from "sonner"
+import { cleanupWebPushOnLogout, reconcileWebPushAccount } from "@/lib/web-push"
 
 interface HeaderProps {
   userInitial: string
@@ -20,11 +23,34 @@ interface HeaderProps {
 export function Header({ userInitial, username }: HeaderProps) {
   const router = useRouter()
 
+  useEffect(() => {
+    void reconcileWebPushAccount(username).catch(() => undefined)
+
+    const recover = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        void reconcileWebPushAccount(username, true).catch(() => undefined)
+      }
+    }
+    const interval = window.setInterval(recover, 60_000)
+    document.addEventListener("visibilitychange", recover)
+    window.addEventListener("online", recover)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", recover)
+      window.removeEventListener("online", recover)
+    }
+  }, [username])
+
   const handleLogout = async () => {
-    document.cookie = "jotty_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;"
-    
-    router.push("/login")
-    router.refresh()
+    await cleanupWebPushOnLogout()
+    try {
+      const response = await fetch("/api/v1/auth/browser/logout", { method: "POST" })
+      if (!response.ok) throw new Error("Logout failed")
+      router.replace("/login")
+      router.refresh()
+    } catch {
+      toast.error("Could not sign out. Check your connection and try again.")
+    }
   }
 
   return (

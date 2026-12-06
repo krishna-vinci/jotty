@@ -47,6 +47,8 @@ build/
 
 # Docker
 .dockerignore
+!frontend-next/.dockerignore
+!mcp_server/.dockerignore
 
 # Database
 *.db
@@ -59,3 +61,24 @@ logs/
 
 # Study
 /vikunja
+/docs/*
+!/docs/mcp.md
+!/docs/external-api.md
+!/docs/notifications.md
+!/docs/superpowers/
+/docs/superpowers/*
+!/docs/superpowers/specs/
+!/docs/superpowers/plans/
+/mcp_server/app-openapi.json
+/mcp_server/bin/
+/_local/
+/.Cline
+docs/alembic-command.md
+.cline/skills/jotty-dev/SKILL.md
+.cline/skills/jotty-dev/references/backend.md
+.cline/skills/jotty-dev/references/frontend.md
+.cline/skills/jotty-dev/references/theming.md
+/.cline/skills/shadcn
+# Next.js
+frontend-next/node_modules
+frontend-next/.next

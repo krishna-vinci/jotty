@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { fetchApiClient } from "@/lib/api-client"
 import type { TelegramLinkTokenResponse, TelegramSettings } from "@/lib/types"
+import { WebPushSettings } from "@/components/web-push-settings"
 
 type PreferencesForm = {
   notifications_enabled: boolean
@@ -211,19 +212,20 @@ export default function NotificationsSettingsPage() {
     setPreferences((current) => ({ ...current, [key]: value }))
   }
 
-  if (loading) {
-    return <div className="text-sm text-muted-foreground">Loading notification settings...</div>
-  }
-
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="flex max-w-4xl flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold">Notifications</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Self-hosted Telegram notifications for your own Jotty account on this instance.
+          Enable browser reminders on each device, or connect Telegram as an optional notification channel.
         </p>
       </div>
 
+      <WebPushSettings />
+
+      {loading ? <p role="status" className="text-sm text-muted-foreground">Loading Telegram settings...</p> : null}
+
+      {!loading ? <>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
@@ -265,7 +267,7 @@ export default function NotificationsSettingsPage() {
               <div className="min-w-0 flex-1">
                 <div className="font-medium">Admin webhook tools</div>
                 <p className="text-xs text-muted-foreground">
-                  Register the webhook after setting `PUBLIC_URL` and `TELEGRAM_WEBHOOK_SECRET`.
+                  Register the webhook after setting `WEBHOOK_PUBLIC_URL` (or `PUBLIC_URL`) and `TELEGRAM_WEBHOOK_SECRET`.
                 </p>
                 {settings.webhook_url ? <p className="mt-1 break-all text-xs text-muted-foreground">{settings.webhook_url}</p> : null}
               </div>
@@ -392,6 +394,7 @@ export default function NotificationsSettingsPage() {
           </div>
         </CardContent>
       </Card>
+      </> : null}
     </div>
   )
 }

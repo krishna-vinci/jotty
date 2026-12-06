@@ -3,11 +3,15 @@ import { NextResponse, type NextRequest } from "next/server"
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  if (pathname.startsWith("/api")) {
+  if (
+    pathname.startsWith("/api") ||
+    pathname === "/sw.js" ||
+    pathname === "/manifest.webmanifest"
+  ) {
     return NextResponse.next({ request })
   }
 
-  const token = request.cookies.get("jotty_token")?.value
+  const token = request.cookies.get("__Host-jotty_session")?.value || request.cookies.get("jotty_token")?.value
 
   if (
     !token &&
