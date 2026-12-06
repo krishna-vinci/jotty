@@ -160,6 +160,10 @@ In Docker-based development, migrations are applied when the backend container s
 docker compose -f docker-compose.dev.yml exec backend sh -c "cd backend && alembic upgrade head"
 ```
 
+## Backups
+
+Scheduled PostgreSQL backups and restore instructions are covered in [Backups](docs/backups.md).
+
 ## Open-Source Readiness Notes
 
 - Keep real credentials and tokens out of `.env` before publishing publicly.

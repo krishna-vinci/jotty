@@ -125,6 +125,24 @@ services:
       timeout: 5s
       retries: 5
 
+  backup:
+    image: postgres:15
+    depends_on: [db]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-14}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-8}
+      BACKUP_RUN_ON_START: ${BACKUP_RUN_ON_START:-0}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup:/scripts:ro
+    entrypoint: /scripts/backup-loop.sh
+
   speaches:
     image: ghcr.io/speaches-ai/speaches:latest-cpu
     ports:

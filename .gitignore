@@ -54,6 +54,7 @@ build/
 *.db
 *.sqlite
 postgres_data/
+backups/
 
 # Logs
 *.log
@@ -62,6 +63,7 @@ logs/
 # Study
 /vikunja
 /docs/*
+!/docs/backups.md
 !/docs/mcp.md
 !/docs/external-api.md
 !/docs/notifications.md
