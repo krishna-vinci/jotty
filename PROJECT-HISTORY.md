@@ -90,6 +90,29 @@ Files: `frontend-next/src/components/{command-palette,notification-bell,project-
 
 Verified: `tsc --noEmit`, `eslint src`, `next build`.
 Not verified: browser interaction (Playwright in Release F).
+## 2026-12-06 - Robustness Release E (backend): task relations
+
+What changed:
+- `task_relations` table (subtask, blocks, related) with `GET/POST /v1/tasks/{id}/relations` and `DELETE /v1/tasks/{id}/relations/{relation_id}`; inverse kinds (parent, blocked_by) normalized; self, duplicate, second-parent and cycle checks; row locks against concurrent cycles.
+- `POST /v1/tasks` accepts `parent_id`. TaskResponse adds `parent_id`, `subtask_count`, `subtask_done_count`, `blocked_by_count` (batched).
+- Relations survive soft delete and project delete; removed by FK cascade on permanent delete. Events `relation_added` / `relation_removed` on both tasks.
+- Migration `e1f2a3b4c5d6`.
+
+Verified: robustness_e 10, robustness_d 12, robustness_c 15, kanban 15, permissions 14, integrations 19, web_push, notification_delivery, browser_sessions all pass on throwaway DBs; migration up/down/up on empty DB; upgrade chain on throwaway real-data copy kept 73 tasks / 10 projects.
+Open: relations UI (E2).
+
+## 2026-12-06 - Robustness Release E (frontend): relations UI, subtask nesting, Gantt dependency arrows
+
+What changed:
+- Task relations section (task sheet and task editor page): parent breadcrumb, subtask checklist with progress, add new or link existing subtask, blocks / blocked by / related groups with search picker; server error details shown.
+- List view nests subtasks under visible parents (collapsible); progress chip and Blocked badge in list rows, table (Subtasks column) and kanban cards.
+- Gantt: SVG dependency arrows from blocker end to blocked start, red when violated, follow drag preview.
+- Activity timeline humanizes relation events.
+
+Files: `frontend-next/src/components/{task-relations,task-badges,task-details,task-row,task-activity}.tsx`, `lib/{relations-api,types}.ts`, `project-views/{list,table,gantt,kanban-card}*`, `project-client.tsx`, `tasks/[id]/*`.
+
+Verified: `tsc --noEmit`, `eslint src`, `next build`.
+Not verified: browser interaction (Playwright relations spec pending merge).
 
 ## 2026-12-06 - Robustness Release F1: offline app shell and task mutation queue
 

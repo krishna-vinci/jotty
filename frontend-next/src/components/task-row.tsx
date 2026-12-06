@@ -7,6 +7,7 @@ import { useRef } from "react"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { LabelBadge } from "@/components/label-badge"
+import { BlockedBadge, SubtaskChip } from "@/components/task-badges"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { formatDateInTimeZone } from "@/lib/timezone"
 import type { Label } from "@/lib/types"
@@ -25,6 +26,11 @@ interface TaskRowProps {
   onClick?: () => void
   labels?: Label[]
   projectColor?: string
+  subtaskCount?: number
+  subtaskDoneCount?: number
+  blockedByCount?: number
+  /** Title of the parent task, shown as a small hint on top-level subtasks. */
+  subtaskOf?: string
   editHref?: string
   selection?: {
     selected: boolean
@@ -47,6 +53,10 @@ export function TaskRow({
   labels,
   editHref,
   selection,
+  subtaskCount = 0,
+  subtaskDoneCount = 0,
+  blockedByCount = 0,
+  subtaskOf,
 }: TaskRowProps) {
   const { timezone } = useUserPreferences()
   const isCompleted = checked
@@ -133,12 +143,15 @@ export function TaskRow({
             >
               {title}
             </span>
+            <SubtaskChip done={subtaskDoneCount} total={subtaskCount} />
+            <BlockedBadge count={blockedByCount} />
             {labels?.length ? (
               <div className="flex shrink-0 flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                 {labels.map((label) => <LabelBadge key={label.id} label={label} className="rounded-sm px-1.5 py-0.5 text-[11px]" />)}
               </div>
             ) : null}
           </div>
+          {subtaskOf ? <span className="truncate text-[11px] text-muted-foreground">subtask of {subtaskOf}</span> : null}
           {dueLabel || isRecurring ? (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {dueLabel ? <span className="rounded-sm bg-emerald-500/10 px-1.5 py-0.5">Due {dueLabel}</span> : null}

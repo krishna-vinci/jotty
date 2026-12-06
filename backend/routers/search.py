@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api import literal_search_pattern, serialize_task, task_response_query
+from backend.api import literal_search_pattern, serialize_tasks, task_response_query
 from backend.db import get_db
 from backend.models import Label, Project, Task, User
 from backend.permissions import project_access_condition, task_access_condition
@@ -45,4 +45,8 @@ async def search(
         select(Label).where(Label.owner_id == user_id, Label.title.ilike(pattern, escape="!"))
         .order_by(Label.title, Label.id).limit(limit),
     )
-    return {"tasks": [serialize_task(task, user_id) for task in tasks], "projects": projects.all(), "labels": labels.all()}
+    return {
+        "tasks": await serialize_tasks(tasks.all(), db, user_id),
+        "projects": projects.all(),
+        "labels": labels.all(),
+    }

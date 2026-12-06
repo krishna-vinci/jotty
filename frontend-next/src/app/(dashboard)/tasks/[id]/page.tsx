@@ -33,5 +33,5 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
 
   const projectName = projects.find((project) => project.id === task.project_id)?.name ?? "Inbox"
 
-  return <TaskEditorPage initialTask={task} projectName={projectName} />
+  return <TaskEditorPage key={task.id} initialTask={task} projectName={projectName} />
 }

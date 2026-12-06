@@ -51,9 +51,20 @@ export interface Task {
   bucket_id?: number | null
   kanban_position?: number | null
   deleted_at?: string | null
+  parent_id?: number | null
+  subtask_count?: number
+  subtask_done_count?: number
+  blocked_by_count?: number
 }
 
-export type TaskEventKind = "created" | "updated" | "moved" | "deleted" | "restored"
+export type TaskEventKind =
+  | "created"
+  | "updated"
+  | "moved"
+  | "deleted"
+  | "restored"
+  | "relation_added"
+  | "relation_removed"
 
 export interface TaskEvent {
   id: number
@@ -168,4 +179,23 @@ export interface SearchResults {
   tasks: Task[]
   projects: Project[]
   labels: Label[]
+}
+
+export type RelationKind = "subtask" | "parent" | "blocks" | "blocked_by" | "related"
+
+export interface TaskSummary {
+  relation_id: number
+  id: number
+  content: string
+  status: Task["status"] | null
+  project_id: number | null
+  due_date: string | null
+}
+
+export interface TaskRelations {
+  parent: TaskSummary | null
+  subtasks: TaskSummary[]
+  blocks: TaskSummary[]
+  blocked_by: TaskSummary[]
+  related: TaskSummary[]
 }

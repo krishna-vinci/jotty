@@ -345,6 +345,7 @@ class TaskBase(BaseModel):
 
 
 class TaskCreate(TaskBase):
+    parent_id: int | None = None
     repeat_rule: Optional[str] = None
     reminders: list[TaskReminderCreate] = Field(default_factory=list, max_length=20)
 
@@ -467,6 +468,10 @@ class TextIngestRequest(BaseModel):
 
 class TaskResponse(TaskBase):
     id: int
+    parent_id: int | None = None
+    subtask_count: int = 0
+    subtask_done_count: int = 0
+    blocked_by_count: int = 0
     bucket_id: Optional[int] = None
     kanban_position: Optional[float] = None
     is_favorite: bool = False
@@ -481,6 +486,28 @@ class TaskResponse(TaskBase):
 
     class Config:
         from_attributes = True
+
+
+class TaskRelationCreate(BaseModel):
+    other_task_id: int
+    kind: Literal["subtask", "parent", "blocks", "blocked_by", "related"]
+
+
+class TaskSummary(BaseModel):
+    relation_id: int
+    id: int
+    content: str
+    status: TaskStatus | None
+    project_id: int | None
+    due_date: datetime | None
+
+
+class TaskRelationsResponse(BaseModel):
+    parent: TaskSummary | None = None
+    subtasks: list[TaskSummary] = Field(default_factory=list)
+    blocks: list[TaskSummary] = Field(default_factory=list)
+    blocked_by: list[TaskSummary] = Field(default_factory=list)
+    related: list[TaskSummary] = Field(default_factory=list)
 
 
 class SearchResponse(BaseModel):

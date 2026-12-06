@@ -1,9 +1,11 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Bell, BellOff, CalendarClock, Loader2, Repeat, Save, Tags } from "lucide-react"
 
+import { TaskRelationsSection } from "@/components/task-relations"
 import { TaskNotesEditor } from "@/components/tasks/task-notes-editor"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { LabelBadge } from "@/components/label-badge"
@@ -35,6 +37,7 @@ function getRandomLabelColor() {
 
 export function TaskEditorPage({ initialTask, projectName }: TaskEditorPageProps) {
   const { timezone } = useUserPreferences()
+  const router = useRouter()
   const [mounted, setMounted] = useState(false)
   const [task, setTask] = useState<Task>(initialTask)
   const [baselineTask, setBaselineTask] = useState<Task>(initialTask)
@@ -361,6 +364,14 @@ export function TaskEditorPage({ initialTask, projectName }: TaskEditorPageProps
             <TaskNotesEditor value={task.description ?? ""} onChange={(value) => setField("description", value)} />
           </CardContent>
         </Card>
+
+        <div className="xl:col-start-1">
+          <TaskRelationsSection
+            taskId={task.id}
+            projectId={task.project_id}
+            onOpenTask={(id) => router.push(`/tasks/${id}`)}
+          />
+        </div>
 
         <div className="space-y-6">
           <Card className="rounded-3xl shadow-sm">

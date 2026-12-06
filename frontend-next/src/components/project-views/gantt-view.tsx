@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { Button } from "@/components/ui/button"
@@ -8,7 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { getDateKeyInTimeZone, getTimeZoneParts, getTodayDateKey, zonedPartsToUtcDate } from "@/lib/timezone"
 import { cn } from "@/lib/utils"
-import type { Project, Task } from "@/lib/types"
+import { fetchRelations } from "@/lib/relations-api"
+import type { Project, Task, TaskRelations } from "@/lib/types"
 import type { TaskPatch, ViewCommonProps } from "./types"
 
 const DAY_WIDTH = 36
@@ -70,6 +71,25 @@ function applyDrag(drag: DragState): Span {
   return { start: base.start, end: Math.max(base.end + delta, base.start) }
 }
 
+const MAX_RELATION_FETCHES = 50
+const RELATION_CONCURRENCY = 4
+const ARROW_ELBOW = 8
+
+interface RelationEntry {
+  signature: string
+  relations: TaskRelations
+}
+
+function relationSignature(task: Task) {
+  return `${task.updated_at}:${task.blocked_by_count ?? 0}`
+}
+
+interface Edge {
+  key: string
+  path: string
+  conflict: boolean
+}
+
 const MONTH_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", year: "numeric" })
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "narrow" })
 
@@ -122,6 +142,86 @@ export function GanttView({
     undated.sort((a, b) => a.task.id - b.task.id)
     return showUndated ? [...dated, ...undated] : dated
   }, [tasks, timezone, rangeFrom, rangeTo, showUndated])
+
+  const [relationCache, setRelationCache] = useState<Map<number, RelationEntry>>(() => new Map())
+  const relationCacheRef = useRef(relationCache)
+  relationCacheRef.current = relationCache
+  const inflightRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    const targets = rows
+      .filter((row) => row.kind !== "undated")
+      .slice(0, MAX_RELATION_FETCHES)
+      .map((row) => row.task)
+      .filter((task) => {
+        const signature = relationSignature(task)
+        return relationCacheRef.current.get(task.id)?.signature !== signature && !inflightRef.current.has(`${task.id}:${signature}`)
+      })
+    if (targets.length === 0) return
+
+    const queue = [...targets]
+    const worker = async () => {
+      for (let task = queue.shift(); task; task = queue.shift()) {
+        const signature = relationSignature(task)
+        const flightKey = `${task.id}:${signature}`
+        inflightRef.current.add(flightKey)
+        try {
+          const relations = await fetchRelations(task.id)
+          setRelationCache((prev) => new Map(prev).set(task.id, { signature, relations }))
+        } catch {
+          // arrows are optional; skip tasks whose relations cannot be loaded
+        } finally {
+          inflightRef.current.delete(flightKey)
+        }
+      }
+    }
+    for (let i = 0; i < Math.min(RELATION_CONCURRENCY, queue.length); i += 1) void worker()
+  }, [rows])
+
+  const edges = useMemo<Edge[]>(() => {
+    const geometry = new Map<number, { left: number; right: number; midY: number; start: number; end: number }>()
+    rows.forEach((row, index) => {
+      if (row.kind === "undated") return
+      const activeDrag = drag && drag.id === row.task.id ? drag : null
+      const midY = index * ROW_HEIGHT + ROW_HEIGHT / 2
+      if (row.kind === "bar") {
+        const span = activeDrag ? applyDrag(activeDrag) : row.span
+        const clippedStart = Math.max(span.start, rangeFrom)
+        const clippedEnd = Math.min(span.end, rangeTo)
+        if (clippedEnd < clippedStart) return
+        const left = (clippedStart - rangeFrom) * DAY_WIDTH
+        geometry.set(row.task.id, { left, right: left + (clippedEnd - clippedStart + 1) * DAY_WIDTH, midY, start: span.start, end: span.end })
+      } else {
+        const day = activeDrag ? applyDrag(activeDrag).start : row.day
+        if (day < rangeFrom || day > rangeTo) return
+        const center = (day - rangeFrom) * DAY_WIDTH + DAY_WIDTH / 2
+        geometry.set(row.task.id, { left: center - 8, right: center + 8, midY, start: day, end: day })
+      }
+    })
+
+    const pairs = new Map<string, [number, number]>()
+    for (const [taskId, entry] of relationCache) {
+      if (!geometry.has(taskId)) continue
+      for (const blocker of entry.relations.blocked_by) pairs.set(`${blocker.id}>${taskId}`, [blocker.id, taskId])
+      for (const blocked of entry.relations.blocks) pairs.set(`${taskId}>${blocked.id}`, [taskId, blocked.id])
+    }
+
+    const result: Edge[] = []
+    for (const [key, [fromId, toId]] of pairs) {
+      const from = geometry.get(fromId)
+      const to = geometry.get(toId)
+      if (!from || !to || from.midY === to.midY) continue
+      const x1 = from.right
+      const x2 = to.left
+      const turnY = from.midY + (to.midY > from.midY ? 1 : -1) * (ROW_HEIGHT / 2)
+      const path =
+        x2 - x1 >= ARROW_ELBOW * 2
+          ? `M ${x1} ${from.midY} H ${x1 + ARROW_ELBOW} V ${to.midY} H ${x2}`
+          : `M ${x1} ${from.midY} H ${x1 + ARROW_ELBOW} V ${turnY} H ${x2 - ARROW_ELBOW} V ${to.midY} H ${x2}`
+      result.push({ key, path, conflict: to.start < from.end })
+    }
+    return result
+  }, [rows, relationCache, drag, rangeFrom, rangeTo])
 
   const months = useMemo(() => {
     const result: { key: string; label: string; offset: number; count: number }[] = []
@@ -453,6 +553,33 @@ export function GanttView({
                   </div>
                 )
               })}
+
+              {edges.length > 0 ? (
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 z-[15] overflow-visible"
+                  style={{ left: "var(--title-w)", width: trackWidth, height: rows.length * ROW_HEIGHT, pointerEvents: "none" }}
+                >
+                  <defs>
+                    <marker id="gantt-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                      <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--muted-foreground)" />
+                    </marker>
+                    <marker id="gantt-arrow-conflict" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                      <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--destructive)" />
+                    </marker>
+                  </defs>
+                  {edges.map((edge) => (
+                    <path
+                      key={edge.key}
+                      d={edge.path}
+                      fill="none"
+                      strokeWidth={1.5}
+                      stroke={edge.conflict ? "var(--destructive)" : "var(--muted-foreground)"}
+                      markerEnd={edge.conflict ? "url(#gantt-arrow-conflict)" : "url(#gantt-arrow)"}
+                    />
+                  ))}
+                </svg>
+              ) : null}
             </div>
           </div>
         </div>

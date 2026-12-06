@@ -69,6 +69,24 @@ const KIND_VERBS: Record<string, string> = {
   updated: "updated this task",
 }
 
+const RELATION_PHRASES: Record<string, { added: string; removed: string }> = {
+  subtask: { added: "added subtask", removed: "removed subtask" },
+  parent: { added: "set parent", removed: "removed parent" },
+  blocks: { added: "linked as blocking", removed: "unlinked as blocking" },
+  blocked_by: { added: "linked as blocked by", removed: "unlinked as blocked by" },
+  related: { added: "linked as related to", removed: "unlinked as related to" },
+}
+
+function describeRelationEvent(event: TaskEvent): string | null {
+  if (event.kind !== "relation_added" && event.kind !== "relation_removed") return null
+  const changes = (event.changes ?? {}) as Record<string, unknown>
+  const kind = typeof changes.kind === "string" ? changes.kind : ""
+  const other = changes.other_task_id
+  const phrases = RELATION_PHRASES[kind]
+  const verb = phrases ? phrases[event.kind === "relation_added" ? "added" : "removed"] : event.kind === "relation_added" ? "added a relation to" : "removed a relation to"
+  return typeof other === "number" ? `${verb} #${other}` : verb
+}
+
 export function TaskActivity({ taskId, refreshKey = 0 }: { taskId: number; refreshKey?: number }) {
   const { timezone } = useUserPreferences()
   const [events, setEvents] = useState<TaskEvent[] | null>(null)
@@ -160,7 +178,8 @@ export function TaskActivity({ taskId, refreshKey = 0 }: { taskId: number; refre
   return (
     <ol className="max-h-[45vh] space-y-4 overflow-y-auto pr-1">
       {events.map((event) => {
-        const entries = Object.entries(event.changes ?? {})
+        const relationText = describeRelationEvent(event)
+        const entries = relationText ? [] : Object.entries(event.changes ?? {})
         const absolute = formatDateTimeInTimeZone(parseServerDate(event.created_at).toISOString(), timezone)
         return (
           <li key={event.id} className="flex items-start gap-3 text-sm">
@@ -168,7 +187,7 @@ export function TaskActivity({ taskId, refreshKey = 0 }: { taskId: number; refre
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-foreground">
                 <span className="font-medium">{event.actor?.username ?? "Someone"}</span>{" "}
-                <span className="text-muted-foreground">{KIND_VERBS[event.kind] ?? event.kind}</span>
+                <span className="text-muted-foreground">{relationText ?? KIND_VERBS[event.kind] ?? event.kind}</span>
               </p>
               {entries.length > 0 && event.kind !== "created" ? (
                 <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground marker:text-muted-foreground/50">

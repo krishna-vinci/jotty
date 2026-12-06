@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,11 +13,16 @@ TRACKED_TASK_FIELDS = (
     "start_date", "end_date", "repeat_after", "repeat_mode", "is_favorite", "bucket_id",
 )
 
+TaskEventKind = Literal[
+    "created", "updated", "moved", "deleted", "restored", "relation_added", "relation_removed",
+]
+
 
 def record_event(
-    db: AsyncSession, task: Task, actor_id: int | None, kind: str, changes: dict,
+    db: AsyncSession, task: Task | int, actor_id: int | None, kind: TaskEventKind, changes: dict,
 ) -> None:
-    db.add(TaskEvent(task_id=task.id, actor_id=actor_id, kind=kind, changes=changes))
+    task_id = task if isinstance(task, int) else task.id
+    db.add(TaskEvent(task_id=task_id, actor_id=actor_id, kind=kind, changes=changes))
 
 
 def diff_task(before: dict, after: dict, fields: Iterable[str]) -> dict:

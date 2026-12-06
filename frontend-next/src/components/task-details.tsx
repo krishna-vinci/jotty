@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { CalendarClock, PenSquare, Repeat, Tags, Trash2 } from "lucide-react"
 
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { LabelBadge } from "@/components/label-badge"
 import { TaskActivity } from "@/components/task-activity"
+import { TaskRelationsSection } from "@/components/task-relations"
 import type { Label, Task } from "@/lib/types"
 import { formatRepeatRule } from "@/lib/task-schedule"
 import { fromDateTimeLocal, toDateTimeLocal } from "@/lib/timezone"
@@ -31,6 +33,10 @@ interface TaskDetailsProps {
   onTaskUpdate: (task: Task) => void
   onTaskDelete: (taskId: number) => void
   onTaskRestore?: (task: Task) => void
+  /** Open another task (parent, subtask, ...). Defaults to navigating to the task page. */
+  onOpenTask?: (task: Task) => void
+  /** Called with the ids of every task whose relation counts may have changed. */
+  onRelationsChanged?: (taskIds: number[]) => void
 }
 
 const LABEL_COLORS = ["#2563eb", "#0891b2", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#db2777"]
@@ -39,7 +45,8 @@ function getRandomLabelColor() {
   return LABEL_COLORS[Math.floor(Math.random() * LABEL_COLORS.length)]
 }
 
-export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete, onTaskRestore }: TaskDetailsProps) {
+export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete, onTaskRestore, onOpenTask, onRelationsChanged }: TaskDetailsProps) {
+  const router = useRouter()
   const { timezone } = useUserPreferences()
   const [editableTask, setEditableTask] = useState<Task | null>(task)
   const [availableLabels, setAvailableLabels] = useState<Label[]>([])
@@ -174,12 +181,26 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete,
     }
   }
 
-  const refreshTask = async () => {
-    const response = await fetchApiClient(`/v1/tasks/${task.id}`)
+  const fetchTaskById = async (taskId: number) => {
+    const response = await fetchApiClient(`/v1/tasks/${taskId}`)
     if (!response.ok) {
       throw new Error(await response.text())
     }
     return (await response.json()) as Task
+  }
+
+  const refreshTask = () => fetchTaskById(task.id)
+
+  const openRelatedTask = async (taskId: number) => {
+    if (!onOpenTask) {
+      router.push(`/tasks/${taskId}`)
+      return
+    }
+    try {
+      onOpenTask(await fetchTaskById(taskId))
+    } catch {
+      router.push(`/tasks/${taskId}`)
+    }
   }
 
   const handleUpdate = async () => {
@@ -242,7 +263,7 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete,
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-[640px] gap-0 p-0">
+      <DialogContent className="max-h-[92vh] max-w-[640px] gap-0 overflow-y-auto p-0">
         <DialogTitle className="sr-only">{task.content}</DialogTitle>
         <div className="flex h-full w-full flex-col space-y-4 bg-transparent p-6 text-card-foreground">
           <div className="flex items-start justify-between gap-4">
@@ -301,6 +322,13 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete,
               </Button>
             </div>
           </div>
+
+          <TaskRelationsSection
+            taskId={task.id}
+            projectId={task.project_id}
+            onOpenTask={(id) => void openRelatedTask(id)}
+            onRelationsChanged={onRelationsChanged}
+          />
 
           <div className="grid gap-4 rounded-lg border bg-muted/20 p-4 md:grid-cols-2">
             <div className="space-y-2">

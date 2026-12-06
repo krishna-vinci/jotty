@@ -47,6 +47,7 @@ async def duplicate_project_with_tasks(
     project.kanban_default_bucket_id = bucket_ids.get(source.kanban_default_bucket_id)
     project.kanban_done_bucket_id = bucket_ids.get(source.kanban_done_bucket_id)
 
+    # Copies start without task relations, including relations within the source project.
     task_copies = {
         task.id: Task(
             content=task.content, description=task.description, status=task.status,

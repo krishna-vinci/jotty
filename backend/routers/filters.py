@@ -3,7 +3,7 @@ from sqlalchemy import Date, cast, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api import literal_search_pattern, serialize_task, task_response_query
+from backend.api import literal_search_pattern, serialize_tasks, task_response_query
 from backend.db import get_db
 from backend.models import Label, Project, SavedFilter, Task, TaskLabel, User
 from backend.permissions import project_access_condition, task_access_condition
@@ -138,4 +138,4 @@ async def get_filter_tasks(
         query = query.where(due_date <= filters.due_to)
 
     tasks = await db.scalars(query.order_by(Task.due_date.asc().nulls_last(), Task.id.desc()).limit(500))
-    return [serialize_task(task, user_id) for task in tasks]
+    return await serialize_tasks(tasks.all(), db, user_id)
