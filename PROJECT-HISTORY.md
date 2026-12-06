@@ -27,3 +27,14 @@ Files: `backend/routers/kanban.py`, `backend/services/kanban_service.py`, `backe
 
 Verified: test_kanban 15/15, test_permissions 14/14, test_integrations 19/19 on throwaway DBs; migration upgrade/downgrade/upgrade on empty DB; upgrade on a throwaway copy of the real DB kept 73 tasks / 10 projects.
 Open: migration not yet applied to the live database.
+
+## 2026-12-06 - Project views Release B2: Kanban board UI
+
+What changed:
+- Kanban view on the project page: columns from `/v1/projects/{id}/buckets`, drag cards within/across columns and reorder columns (@dnd-kit, pointer/touch/keyboard), inline add task and add bucket, column menu (rename, limit, done bucket, default, delete with confirm), limit pre-check, skeleton/error/empty states. Search/priority/label filters apply.
+- Dependencies: @dnd-kit/core 6.3.1, @dnd-kit/sortable 10.0.0, @dnd-kit/utilities 3.2.2.
+
+Files: `frontend-next/src/components/project-views/kanban-{view,column,card,utils}.ts(x)`, `project-client.tsx`, `lib/types.ts`, `package.json`, `package-lock.json`.
+
+Verified: `tsc --noEmit`, `eslint src`, `next build` pass.
+Not verified: browser interaction and drag-and-drop (Chrome extension unavailable); live migration not applied yet.

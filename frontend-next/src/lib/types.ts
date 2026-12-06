@@ -46,6 +46,18 @@ export interface Task {
   is_subscribed?: boolean
   labels?: Label[]
   reminders?: TaskReminder[]
+  bucket_id?: number | null
+  kanban_position?: number | null
+}
+
+export interface KanbanBucket {
+  id: number
+  project_id: number
+  title: string
+  position: number
+  limit: number
+  is_default: boolean
+  is_done: boolean
 }
 
 export interface DraftTask {

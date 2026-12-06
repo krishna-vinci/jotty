@@ -122,7 +122,15 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
                 {view === "table" ? <TableView project={project} {...viewProps} /> : null}
                 {view === "gantt" ? <GanttView project={project} {...viewProps} /> : null}
                 {view === "kanban" ? (
-                    <KanbanView project={project} tasks={tasks} onTaskUpdate={updateTask} onOpenTask={setSelectedTask} />
+                    <KanbanView
+                        project={project}
+                        tasks={tasks}
+                        filters={filters}
+                        onTaskUpdate={updateTask}
+                        onOpenTask={setSelectedTask}
+                        onTasksChange={setTasks}
+                        onTaskAdd={handleTaskAdd}
+                    />
                 ) : null}
             </div>
         </div>
