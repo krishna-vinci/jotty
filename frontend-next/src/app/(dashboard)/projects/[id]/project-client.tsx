@@ -151,6 +151,17 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
 
     const handleTaskRestore = (restored: Task) => mergeTasks([restored])
 
+    const refreshRelatedTasks = useCallback(async (ids: number[]) => {
+        const settled = await Promise.allSettled(
+            [...new Set(ids)].map(async id => {
+                const response = await fetchApiClient(`/v1/tasks/${id}`)
+                if (!response.ok) throw new Error(await response.text())
+                return (await response.json()) as Task
+            })
+        )
+        mergeTasks(settled.flatMap(item => (item.status === "fulfilled" ? [item.value] : [])))
+    }, [mergeTasks])
+
     const updateTask = useCallback(async (id: number, patch: TaskPatch) => {
         const previous = tasksRef.current.find(t => t.id === id)
         if (!previous) return
@@ -358,6 +369,8 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
                 onTaskUpdate={handleTaskUpdate}
                 onTaskDelete={handleTaskDelete}
                 onTaskRestore={handleTaskRestore}
+                onOpenTask={setSelectedTask}
+                onRelationsChanged={ids => void refreshRelatedTasks(ids)}
             />
 
             <div className="flex min-w-0 items-center gap-2">
@@ -400,7 +413,7 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
             </div>
 
             <div role="tabpanel" aria-labelledby={`project-view-tab-${view}`} className="min-w-0">
-                {view === "list" ? <ListView project={project} {...viewProps} selection={selection} /> : null}
+                {view === "list" ? <ListView project={project} {...viewProps} allTasks={tasks} selection={selection} /> : null}
                 {view === "table" ? <TableView project={project} {...viewProps} selection={selection} /> : null}
                 {view === "gantt" ? <GanttView project={project} {...viewProps} /> : null}
                 {view === "kanban" ? (

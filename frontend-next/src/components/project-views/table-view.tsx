@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "re
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3 } from "lucide-react"
 
 import { LabelBadge } from "@/components/label-badge"
+import { BlockedBadge, SubtaskChip } from "@/components/task-badges"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -14,12 +15,13 @@ import { cn } from "@/lib/utils"
 import type { Project, Task } from "@/lib/types"
 import type { SelectionProps, ViewCommonProps } from "./types"
 
-type ColumnId = "id" | "done" | "title" | "priority" | "labels" | "due" | "start" | "end" | "created" | "updated"
+type ColumnId = "id" | "done" | "title" | "subtasks" | "priority" | "labels" | "due" | "start" | "end" | "created" | "updated"
 
 const COLUMNS: { id: ColumnId; label: string; sortable: boolean }[] = [
   { id: "id", label: "#", sortable: true },
   { id: "done", label: "Done", sortable: true },
   { id: "title", label: "Title", sortable: true },
+  { id: "subtasks", label: "Subtasks", sortable: true },
   { id: "priority", label: "Priority", sortable: true },
   { id: "labels", label: "Labels", sortable: false },
   { id: "due", label: "Due", sortable: true },
@@ -29,7 +31,7 @@ const COLUMNS: { id: ColumnId; label: string; sortable: boolean }[] = [
   { id: "updated", label: "Updated", sortable: true },
 ]
 
-const DEFAULT_COLUMNS: ColumnId[] = ["done", "title", "priority", "labels", "due"]
+const DEFAULT_COLUMNS: ColumnId[] = ["done", "title", "subtasks", "priority", "labels", "due"]
 const PAGE_SIZE = 50
 
 type SortState = { column: ColumnId; direction: "asc" | "desc" }
@@ -78,6 +80,8 @@ function sortValue(task: Task, column: ColumnId): number | string | null {
       return task.content.toLowerCase()
     case "priority":
       return task.priority
+    case "subtasks":
+      return task.subtask_count ?? 0
     case "due":
       return toTime(task.due_date)
     case "start":
@@ -170,6 +174,7 @@ export function TableView({
         )
       case "title":
         return (
+          <span className="inline-flex items-center gap-2">
           <button
             type="button"
             onClick={() => onOpenTask(task)}
@@ -180,6 +185,14 @@ export function TableView({
           >
             {task.content}
           </button>
+          <BlockedBadge count={task.blocked_by_count ?? 0} />
+          </span>
+        )
+      case "subtasks":
+        return (task.subtask_count ?? 0) > 0 ? (
+          <SubtaskChip done={task.subtask_done_count ?? 0} total={task.subtask_count ?? 0} />
+        ) : (
+          <span className="text-muted-foreground">-</span>
         )
       case "priority":
         return task.priority ? (

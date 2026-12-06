@@ -4,6 +4,7 @@ import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 
 import { LabelBadge } from "@/components/label-badge"
+import { BlockedBadge, SubtaskChip } from "@/components/task-badges"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { Checkbox } from "@/components/ui/checkbox"
 import { formatDateInTimeZone, getDateKeyInTimeZone, getTodayDateKey } from "@/lib/timezone"
@@ -46,6 +47,12 @@ function CardContent({ task, onToggleDone }: Pick<KanbanCardProps, "task" | "onT
             {task.labels.map((label) => (
               <LabelBadge key={label.id} label={label} className="rounded-sm px-1.5 py-0.5 text-[11px]" />
             ))}
+          </div>
+        ) : null}
+        {(task.subtask_count ?? 0) > 0 || (task.blocked_by_count ?? 0) > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SubtaskChip done={task.subtask_done_count ?? 0} total={task.subtask_count ?? 0} />
+            <BlockedBadge count={task.blocked_by_count ?? 0} />
           </div>
         ) : null}
         {dueLabel || (task.priority !== null && task.priority >= 3) ? (
