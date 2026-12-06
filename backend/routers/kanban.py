@@ -23,6 +23,7 @@ from backend.services.kanban_service import (
     move_task,
     prepare_board,
 )
+from backend.services.task_events import diff_task, record_event
 
 
 router = APIRouter()
@@ -130,7 +131,9 @@ async def delete_bucket(
         project.kanban_done_bucket_id = None
 
     tasks = await db.scalars(
-        select(Task).where(Task.project_id == project.id, Task.bucket_id == bucket.id).order_by(Task.id)
+        select(Task).where(
+            Task.project_id == project.id, Task.bucket_id == bucket.id, Task.deleted_at.is_(None),
+        ).order_by(Task.id)
     )
     await append_tasks(db, project.id, project.kanban_default_bucket_id, list(tasks))
     await db.delete(bucket)
@@ -153,6 +156,11 @@ async def move_kanban_task(
     if bucket.project_id != task.project_id:
         raise HTTPException(status_code=400, detail="Bucket belongs to another project")
 
+    before = task.__dict__.copy()
     await move_task(db, task, bucket, payload.position, projects[bucket.project_id])
+    changes = diff_task(before, task.__dict__, ("bucket_id", "kanban_position", "status"))
+    if changes:
+        record_event(db, task, current_user.id, "moved", changes)
+    response = await _get_task_response(task_id, db, current_user)
     await db.commit()
-    return await _get_task_response(task_id, db, current_user)
+    return response

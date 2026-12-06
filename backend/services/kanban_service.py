@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models import KanbanBucket, Project, Task
-from backend.permissions import require_task
+from backend.permissions import task_access_condition, trashed_task_access_condition
 from backend.schemas import TaskStatus
 
 
@@ -33,26 +33,25 @@ async def lock_project(db: AsyncSession, project_id: int) -> Project:
 
 async def lock_task_projects(
     db: AsyncSession, task: Task, user_id: int, destination_id: int | None = None,
+    *, trashed: bool = False,
 ) -> dict[int, Project]:
     task_id, project_id = task.id, task.project_id
+    access = trashed_task_access_condition(user_id) if trashed else task_access_condition(user_id, "write")
     while True:
         # Board writes lock the project before changing tasks. Release the locks
         # and retry if another request moved this task before we acquired them.
-        savepoint = await db.begin_nested()
-        projects = await _lock_projects(db, project_id, destination_id)
-        current_task = await db.scalar(
-            select(Task).where(Task.id == task_id).with_for_update(key_share=True)
-            .execution_options(populate_existing=True)
-        )
-        if current_task is None:
-            raise HTTPException(status_code=404, detail="Task not found")
-        if current_task.project_id == project_id:
-            await savepoint.commit()
-            return projects
-
-        await savepoint.rollback()
-        task = await require_task(db, task_id, user_id, "write")
-        project_id = task.project_id
+        async with db.begin_nested() as savepoint:
+            projects = await _lock_projects(db, project_id, destination_id)
+            current_task = await db.scalar(
+                select(Task).where(Task.id == task_id, access).with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
+            )
+            if current_task is None:
+                raise HTTPException(status_code=404, detail="Task not found")
+            if current_task.project_id == project_id:
+                return projects
+            project_id = current_task.project_id
+            await savepoint.rollback()
 
 
 async def list_buckets(db: AsyncSession, project_id: int) -> list[KanbanBucket]:
@@ -91,6 +90,7 @@ async def _place_unbucketed_tasks(
     tasks = await db.scalars(
         select(Task).where(
             Task.project_id == project.id,
+            Task.deleted_at.is_(None),
             or_(Task.bucket_id.is_(None), Task.bucket_id.not_in(bucket_ids)),
         ).order_by(Task.id)
     )
@@ -114,6 +114,7 @@ async def append_tasks(
     last_position = await db.scalar(
         select(func.max(Task.kanban_position)).where(
             Task.project_id == project_id, Task.bucket_id == bucket_id,
+            Task.deleted_at.is_(None),
         )
     )
     position = last_position if last_position is not None else 0
@@ -155,6 +156,7 @@ async def move_task(
         count = await db.scalar(
             select(func.count()).select_from(Task).where(
                 Task.project_id == bucket.project_id, Task.bucket_id == bucket.id,
+                Task.deleted_at.is_(None),
             )
         )
         if count >= bucket.limit:

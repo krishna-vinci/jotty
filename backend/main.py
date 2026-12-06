@@ -11,12 +11,11 @@ from backend.config import settings
 from backend.db import engine, async_session
 from backend.models import Base, Project, User
 from backend.services.auth_service import hash_password, verify_password
-from backend.services.notification_service import notification_worker, notification_channels_available
+from backend.services.notification_service import notification_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    worker_task = None
     # Startup
     print("FastAPI starting...")
     if os.getenv("DEV_CREATE_ALL", "false").lower() == "true":
@@ -88,18 +87,17 @@ async def lifespan(app: FastAPI):
             await session.commit()
             print("Inbox project ensured.")
 
-    if notification_channels_available():
-        worker_task = asyncio.create_task(notification_worker(async_session))
+    worker_task = asyncio.create_task(notification_worker(async_session))
 
-    yield
-
-    if worker_task:
+    try:
+        yield
+    finally:
         worker_task.cancel()
         try:
             await worker_task
         except asyncio.CancelledError:
             pass
-    print("FastAPI shutting down...")
+        print("FastAPI shutting down...")
 
 
 app = FastAPI(
@@ -131,6 +129,7 @@ from backend.routers.export import router as export_router
 from backend.routers.integrations import router as integrations_router
 from backend.routers.kanban import router as kanban_router
 from backend.routers.push import router as push_router
+from backend.routers.trash import router as trash_router
 from backend.external_api import external_app
 
 app.include_router(api_router, prefix="/v1")
@@ -143,6 +142,7 @@ app.include_router(export_router, prefix="/v1")
 app.include_router(integrations_router, prefix="/v1")
 app.include_router(kanban_router, prefix="/v1")
 app.include_router(push_router, prefix="/v1")
+app.include_router(trash_router, prefix="/v1")
 app.mount("/api/external", external_app)
 
 

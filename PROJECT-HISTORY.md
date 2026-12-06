@@ -38,3 +38,16 @@ Files: `frontend-next/src/components/project-views/kanban-{view,column,card,util
 
 Verified: `tsc --noEmit`, `eslint src`, `next build` pass.
 Not verified: browser interaction and drag-and-drop (Chrome extension unavailable); live migration not applied yet.
+
+## 2026-12-06 - Robustness Release C (backend): trash, activity history, bulk actions, backups
+
+What changed:
+- Soft delete: `tasks.deleted_at`; `DELETE /v1/tasks/{id}` moves to trash. `GET /v1/trash`, `POST /v1/tasks/{id}/restore`, `DELETE /v1/trash/{id}`, `DELETE /v1/trash`. Hourly purge of trash older than 30 days in the notification worker loop (worker now always runs; delivery still skips when no channel is configured).
+- Activity: `task_events` table; events on create/update/move/delete/restore/bulk; `GET /v1/tasks/{id}/events`.
+- `POST /v1/tasks/bulk` (complete, reopen, delete, move_project, add_label, remove_label, set_priority, set_due) with per-task savepoints.
+- `PATCH /v1/tasks/{id}` honours `If-Unmodified-Since` (412 with current task).
+- Backups: `backup` service in docker-compose.yml, `scripts/backup/*`, `scripts/restore-backup.sh`, `docs/backups.md`.
+- Migration `c1d2e3f4a5b6`.
+
+Verified: test_robustness_c 15, test_kanban 15, test_permissions 14, test_integrations 19 on throwaway DBs; migration up/down/up on empty DB; upgrade on throwaway copy of real DB kept 73/73 tasks; backup scripts tested against a throwaway postgres container (by implementer), compose config valid.
+Open: frontend for trash/undo/activity/bulk (C3); not live.

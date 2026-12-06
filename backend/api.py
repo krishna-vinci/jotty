@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
+from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile, File
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.exc import IntegrityError
@@ -21,6 +25,7 @@ from backend.models import (
     TaskSubscription,
 )
 from backend.schemas import (
+    TaskConflictResponse,
     TaskCreate,
     TaskResponse,
     TaskUpdate,
@@ -58,6 +63,7 @@ from backend.services.kanban_service import (
     sync_task_patch,
 )
 from backend.services.recurrence import format_repeat_rule, parse_repeat_rule
+from backend.services.task_events import TRACKED_TASK_FIELDS, diff_task, record_event, soft_delete_task
 
 from backend.permissions import (
     project_access_condition,
@@ -108,34 +114,38 @@ async def _get_or_create_inbox_project(db: AsyncSession, current_user: User) -> 
     return inbox_project
 
 
-async def _get_task_response(task_id: int, db: AsyncSession, current_user: User):
-    query = (
-        select(Task)
-        .options(
-            selectinload(Task.labels).selectinload(TaskLabel.label),
-            selectinload(Task.assignees),
-            selectinload(Task.reminders),
-            selectinload(Task.subscriptions),
-        )
-        .where(Task.id == task_id)
+def task_response_query():
+    return select(Task).options(
+        selectinload(Task.labels).selectinload(TaskLabel.label),
+        selectinload(Task.assignees),
+        selectinload(Task.reminders),
+        selectinload(Task.subscriptions),
     )
-    result = await db.execute(query)
-    task = result.scalars().first()
-    if not task:
-        return None
 
+
+def serialize_task(task: Task, user_id: int) -> dict:
     task_dict = task.__dict__.copy()
     task_dict["labels"] = [
         tl.label for tl in task.labels
-        if tl.label and tl.label.owner_id == current_user.id
+        if tl.label and tl.label.owner_id == user_id
     ]
     task_dict["assignees"] = list(task.assignees)
     task_dict["reminders"] = list(task.reminders)
     task_dict["repeat_rule"] = format_repeat_rule(task.repeat_after, task.repeat_mode)
     task_dict["is_subscribed"] = any(
-        subscription.user_id == current_user.id for subscription in task.subscriptions
+        subscription.user_id == user_id for subscription in task.subscriptions
     )
     return task_dict
+
+
+async def _get_task_response(
+    task_id: int, db: AsyncSession, current_user: User, *, include_deleted: bool = False,
+):
+    query = task_response_query().where(Task.id == task_id).execution_options(populate_existing=True)
+    if not include_deleted:
+        query = query.where(Task.deleted_at.is_(None))
+    task = await db.scalar(query)
+    return serialize_task(task, current_user.id) if task is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -150,35 +160,13 @@ async def get_tasks(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = select(Task).options(
-        selectinload(Task.labels).selectinload(TaskLabel.label),
-        selectinload(Task.assignees),
-        selectinload(Task.reminders),
-        selectinload(Task.subscriptions),
-    )
-    query = query.where(task_access_condition(current_user.id))
+    query = task_response_query().where(task_access_condition(current_user.id))
     if favorite:
         query = query.where(Task.is_favorite == True)
     if project_id is not None:
         query = query.where(Task.project_id == project_id)
-    result = await db.execute(query)
-
-    tasks = []
-    for t in result.scalars().all():
-        task_dict = t.__dict__.copy()
-        task_dict["labels"] = [
-            tl.label for tl in t.labels
-            if tl.label and tl.label.owner_id == current_user.id
-        ]
-        task_dict["assignees"] = list(t.assignees)
-        task_dict["reminders"] = list(t.reminders)
-        task_dict["repeat_rule"] = format_repeat_rule(t.repeat_after, t.repeat_mode)
-        task_dict["is_subscribed"] = any(
-            subscription.user_id == current_user.id for subscription in t.subscriptions
-        )
-        tasks.append(task_dict)
-
-    return tasks
+    tasks = await db.scalars(query)
+    return [serialize_task(task, current_user.id) for task in tasks]
 
 
 @router.get("/tasks/{task_id}", response_model=TaskResponse)
@@ -222,21 +210,63 @@ async def create_task(
     project = await lock_project(db, db_task.project_id)
     await place_in_default(db, db_task, project)
     db.add(db_task)
+    await db.flush()
+    record_event(db, db_task, current_user.id, "created", {})
+    response = await _get_task_response(db_task.id, db, current_user)
     await db.commit()
-    await db.refresh(db_task)
-    return await _get_task_response(db_task.id, db, current_user)
+    return response
 
 
-@router.patch("/tasks/{task_id}", response_model=TaskResponse)
+def _parse_if_unmodified_since(value: str) -> datetime:
+    try:
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed.replace(microsecond=0)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid If-Unmodified-Since date") from exc
+
+
+@router.patch("/tasks/{task_id}", response_model=TaskResponse, responses={412: {"model": TaskConflictResponse}})
 async def update_task(
     task_id: int,
     task: TaskUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    if_unmodified_since: str | None = Header(default=None),
 ):
-    db_task = await require_task(db, task_id, current_user.id, "write")
-
     update_data = task.model_dump(exclude_unset=True)
+    db_task, projects = await lock_task_patch(db, task_id, current_user.id, update_data)
+    if if_unmodified_since is not None:
+        cutoff = _parse_if_unmodified_since(if_unmodified_since)
+        if db_task.updated_at is not None and db_task.updated_at.replace(microsecond=0) > cutoff:
+            response = await _get_task_response(task_id, db, current_user)
+            conflict = TaskConflictResponse(task=response)
+            return JSONResponse(status_code=412, content=conflict.model_dump(mode="json"))
+
+    await apply_task_patch(db, db_task, current_user.id, update_data, projects)
+    response = await _get_task_response(task_id, db, current_user)
+    await db.commit()
+    return response
+
+
+async def lock_task_patch(
+    db: AsyncSession, task_id: int, user_id: int, update_data: dict,
+) -> tuple[Task, dict[int, Project]]:
+    needs_board = "project_id" in update_data or "status" in update_data
+    task = await require_task(db, task_id, user_id, "write", lock=not needs_board)
+    projects = {}
+    if needs_board:
+        projects = await lock_task_projects(db, task, user_id, update_data.get("project_id"))
+    return task, projects
+
+
+async def apply_task_patch(
+    db: AsyncSession, db_task: Task, user_id: int, update_data: dict, projects: dict[int, Project],
+) -> None:
     if "repeat_rule" in update_data:
         try:
             repeat_after, repeat_mode, _ = parse_repeat_rule(
@@ -247,22 +277,17 @@ async def update_task(
         update_data["repeat_after"] = repeat_after
         update_data["repeat_mode"] = repeat_mode if repeat_mode is not None else 0
 
-    projects = {}
-    if "project_id" in update_data or "status" in update_data:
-        projects = await lock_task_projects(
-            db, db_task, current_user.id, update_data.get("project_id"),
-        )
-
     project_id = update_data.get("project_id", db_task.project_id)
     project_changed = project_id != db_task.project_id
     if project_changed:
         # A project writer may edit shared tasks, but cannot extract another
         # person's task into a different project or remove its project access.
-        if db_task.owner_id != current_user.id:
-            await require_project(db, db_task.project_id, current_user.id, "admin")
+        if db_task.owner_id != user_id:
+            await require_project(db, db_task.project_id, user_id, "admin")
         if project_id is not None:
-            await require_project(db, project_id, current_user.id, "write")
+            await require_project(db, project_id, user_id, "write")
 
+    before = db_task.__dict__.copy()
     await sync_task_patch(
         db, db_task, projects.get(project_id),
         project_changed=project_changed, status=update_data.get("status"),
@@ -271,9 +296,9 @@ async def update_task(
     for key, value in update_data.items():
         setattr(db_task, key, value)
 
-    await db.commit()
-    await db.refresh(db_task)
-    return await _get_task_response(db_task.id, db, current_user)
+    if db.is_modified(db_task, include_collections=False):
+        changes = diff_task(before, db_task.__dict__, TRACKED_TASK_FIELDS)
+        record_event(db, db_task, user_id, "updated", changes)
 
 
 @router.delete("/tasks/{task_id}")
@@ -282,9 +307,9 @@ async def delete_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_task = await require_task(db, task_id, current_user.id, "write")
+    db_task = await require_task(db, task_id, current_user.id, "write", lock=True)
 
-    await db.delete(db_task)
+    soft_delete_task(db, db_task, current_user.id)
     await db.commit()
     return {"ok": True}
 
@@ -363,50 +388,11 @@ async def add_task_label(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "write")
-
-    label_result = await db.execute(
-        select(Label).where(Label.id == label_id, Label.owner_id == current_user.id)
-    )
-    db_label = label_result.scalars().first()
-    if not db_label:
-        raise HTTPException(status_code=404, detail="Label not found")
-
-    existing = await db.execute(
-        select(TaskLabel).where(
-            TaskLabel.task_id == task_id, TaskLabel.label_id == label_id
-        )
-    )
-    if not existing.scalars().first():
-        task_label = TaskLabel(task_id=task_id, label_id=label_id)
-        db.add(task_label)
-        await db.commit()
-
-    # Re-fetch task with relationships
-    query = (
-        select(Task)
-        .options(
-            selectinload(Task.labels).selectinload(TaskLabel.label),
-            selectinload(Task.assignees),
-            selectinload(Task.reminders),
-            selectinload(Task.subscriptions),
-        )
-        .where(Task.id == task_id)
-    )
-    result = await db.execute(query)
-    t = result.scalars().first()
-    task_dict = t.__dict__.copy()
-    task_dict["labels"] = [
-        tl.label for tl in t.labels
-        if tl.label and tl.label.owner_id == current_user.id
-    ]
-    task_dict["assignees"] = list(t.assignees)
-    task_dict["reminders"] = list(t.reminders)
-    task_dict["repeat_rule"] = format_repeat_rule(t.repeat_after, t.repeat_mode)
-    task_dict["is_subscribed"] = any(
-        subscription.user_id == current_user.id for subscription in t.subscriptions
-    )
-    return task_dict
+    task = await require_task(db, task_id, current_user.id, "write", lock=True)
+    await change_task_label(db, task, current_user.id, label_id, add=True)
+    response = await _get_task_response(task_id, db, current_user)
+    await db.commit()
+    return response
 
 
 @router.delete("/tasks/{task_id}/labels/{label_id}")
@@ -416,25 +402,43 @@ async def remove_task_label(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "write")
+    task = await require_task(db, task_id, current_user.id, "write", lock=True)
+    await change_task_label(db, task, current_user.id, label_id, add=False)
+    await db.commit()
+    return {"ok": True}
+
+
+async def change_task_label(
+    db: AsyncSession, task: Task, user_id: int, label_id: int, *, add: bool,
+) -> None:
     label = await db.scalar(
-        select(Label).where(Label.id == label_id, Label.owner_id == current_user.id)
+        select(Label).where(Label.id == label_id, Label.owner_id == user_id)
+        .with_for_update(read=True, key_share=True)
     )
     if label is None:
         raise HTTPException(status_code=404, detail="Label not found")
 
-    result = await db.execute(
-        select(TaskLabel).where(
-            TaskLabel.task_id == task_id, TaskLabel.label_id == label_id
-        )
-    )
-    db_task_label = result.scalars().first()
-    if not db_task_label:
-        raise HTTPException(status_code=404, detail="Task label not found")
+    labels = (await db.execute(
+        select(TaskLabel, Label.title).join(Label).where(
+            TaskLabel.task_id == task.id, Label.owner_id == user_id,
+        ),
+    )).all()
+    task_label = next((link for link, _ in labels if link.label_id == label_id), None)
+    before = sorted(title for _, title in labels)
+    if add:
+        if task_label is not None:
+            return
+        db.add(TaskLabel(task_id=task.id, label_id=label_id))
+        after = sorted([*before, label.title])
+    else:
+        if task_label is None:
+            raise HTTPException(status_code=404, detail="Task label not found")
+        await db.delete(task_label)
+        after = sorted(title for link, title in labels if link.label_id != label_id)
 
-    await db.delete(db_task_label)
-    await db.commit()
-    return {"ok": True}
+    record_event(
+        db, task, user_id, "updated", {"labels": [before, after]},
+    )
 
 
 @router.post("/tasks/{task_id}/assignees", response_model=TaskAssigneeResponse)
@@ -444,7 +448,7 @@ async def add_task_assignee(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "write")
+    await require_task(db, task_id, current_user.id, "write", lock=True)
 
     user_result = await db.execute(select(User).where(User.id == payload.user_id))
     if not user_result.scalars().first():
@@ -471,7 +475,7 @@ async def remove_task_assignee(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "write")
+    await require_task(db, task_id, current_user.id, "write", lock=True)
 
     result = await db.execute(
         select(TaskAssignee).where(
@@ -494,7 +498,7 @@ async def create_task_reminder(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "write")
+    await require_task(db, task_id, current_user.id, "write", lock=True)
 
     db_reminder = TaskReminder(task_id=task_id, **payload.model_dump())
     db.add(db_reminder)
@@ -527,13 +531,13 @@ async def update_task_reminder(
     result = await db.execute(
         select(TaskReminder)
         .join(Task, Task.id == TaskReminder.task_id)
-        .where(TaskReminder.id == reminder_id)
+        .where(TaskReminder.id == reminder_id, Task.deleted_at.is_(None))
     )
     db_reminder = result.scalars().first()
     if not db_reminder:
         raise HTTPException(status_code=404, detail="Reminder not found")
 
-    await require_task(db, db_reminder.task_id, current_user.id, "write")
+    await require_task(db, db_reminder.task_id, current_user.id, "write", lock=True)
 
     update_data = payload.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -553,13 +557,13 @@ async def delete_task_reminder(
     result = await db.execute(
         select(TaskReminder)
         .join(Task, Task.id == TaskReminder.task_id)
-        .where(TaskReminder.id == reminder_id)
+        .where(TaskReminder.id == reminder_id, Task.deleted_at.is_(None))
     )
     db_reminder = result.scalars().first()
     if not db_reminder:
         raise HTTPException(status_code=404, detail="Reminder not found")
 
-    await require_task(db, db_reminder.task_id, current_user.id, "write")
+    await require_task(db, db_reminder.task_id, current_user.id, "write", lock=True)
 
     await db.delete(db_reminder)
     await db.commit()
@@ -572,7 +576,7 @@ async def subscribe_to_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "read")
+    await require_task(db, task_id, current_user.id, "read", lock=True)
 
     existing = await db.execute(
         select(TaskSubscription).where(
@@ -594,7 +598,7 @@ async def unsubscribe_from_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "read")
+    await require_task(db, task_id, current_user.id, "read", lock=True)
 
     result = await db.execute(
         select(TaskSubscription).where(

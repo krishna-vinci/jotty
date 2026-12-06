@@ -1,7 +1,9 @@
 import re
 
-from pydantic import BaseModel, Field, ConfigDict, FiniteFloat, StrictBool, field_validator
-from typing import List, Optional
+from pydantic import (
+    BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, field_validator, model_validator,
+)
+from typing import Any, List, Literal, Optional
 from datetime import datetime, timezone
 from enum import Enum
 
@@ -389,12 +391,82 @@ class TaskResponse(TaskBase):
     repeat_rule: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    deleted_at: Optional[datetime] = None
     labels: List[LabelResponse] = Field(default_factory=list)
     assignees: List[TaskAssigneeResponse] = Field(default_factory=list)
     reminders: List[TaskReminderResponse] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
+
+
+class TaskEventActor(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+
+
+class TaskConflictResponse(BaseModel):
+    detail: Literal["Task was modified"] = "Task was modified"
+    task: TaskResponse
+
+
+class TaskEventResponse(BaseModel):
+    id: int
+    task_id: int
+    kind: str
+    changes: dict[str, Any]
+    created_at: datetime
+    actor: TaskEventActor | None
+
+
+class TaskBulkRequest(BaseModel):
+    task_ids: list[StrictInt] = Field(min_length=1, max_length=200)
+    action: Literal[
+        "complete", "reopen", "delete", "move_project", "add_label", "remove_label",
+        "set_priority", "set_due",
+    ]
+    value: Any = None
+
+    @field_validator("task_ids")
+    @classmethod
+    def unique_task_ids(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("Task IDs must be unique")
+        return value
+
+    @model_validator(mode="after")
+    def validate_action_value(self):
+        value = self.value
+        if self.action in {"move_project", "add_label", "remove_label"}:
+            if type(value) is not int:
+                raise ValueError("This action requires an integer ID")
+        elif self.action == "set_priority":
+            if value is not None and (type(value) is not int or not 1 <= value <= 5):
+                raise ValueError("Priority must be an integer from 1 to 5 or null")
+        elif self.action == "set_due":
+            if value is not None:
+                date_text = value.strip() if isinstance(value, str) else ""
+                if "T" not in date_text and " " not in date_text:
+                    raise ValueError("Due date must be an ISO datetime or null")
+                try:
+                    self.value = TaskBase.normalize_task_datetimes(date_text)
+                except OverflowError as exc:
+                    raise ValueError("Due date is outside the supported range") from exc
+        elif value is not None:
+            raise ValueError("This action does not accept a value")
+        return self
+
+
+class TaskBulkFailure(BaseModel):
+    id: int
+    detail: str
+
+
+class TaskBulkResponse(BaseModel):
+    updated: list[TaskResponse]
+    failed: list[TaskBulkFailure]
 
 
 class KanbanBucketCreate(BaseModel):

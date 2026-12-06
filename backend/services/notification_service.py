@@ -18,6 +18,7 @@ from backend.models import (
     User,
 )
 
+from backend.services.task_events import purge_expired_trash
 from backend.services.web_push_service import WebPushSendError, send_web_push, web_push_configured
 
 logger = logging.getLogger(__name__)
@@ -101,10 +102,6 @@ def format_task_reminder_message(task: Task, reminder: TaskReminder) -> str:
     return "\n".join(lines)
 
 
-def notification_channels_available() -> bool:
-    return bool(settings.TELEGRAM_BOT_TOKEN) or web_push_configured()
-
-
 async def process_due_notifications(session_factory: async_sessionmaker) -> None:
     telegram = bool(settings.TELEGRAM_BOT_TOKEN)
     push = web_push_configured()
@@ -131,7 +128,16 @@ async def process_due_notifications(session_factory: async_sessionmaker) -> None
 
 async def notification_worker(session_factory: async_sessionmaker) -> None:
     interval = max(settings.NOTIFICATION_SCAN_INTERVAL_SECONDS, 15)
+    last_purge = None
+    loop = asyncio.get_running_loop()
     while True:
+        now = loop.time()
+        if last_purge is None or now - last_purge >= 3600:
+            last_purge = now
+            try:
+                await purge_expired_trash(session_factory)
+            except Exception:
+                logger.exception("Trash purge failed")
         try:
             await process_due_notifications(session_factory)
         except asyncio.CancelledError:
@@ -155,6 +161,7 @@ async def _enqueue_events(session, now, batch_size):
         ))
         .where(
             TaskReminder.reminder <= now, Task.status != "completed",
+            Task.deleted_at.is_(None),
             Task.owner_id.is_not(None), NotificationEvent.id.is_(None),
         )
         .order_by(TaskReminder.reminder.desc(), TaskReminder.id.desc())
@@ -181,7 +188,7 @@ async def _route_telegram(session, now, batch_size):
         ))
         .where(NotificationEvent.kind == "task_reminder_due",
                NotificationDelivery.id.is_(None), TaskReminder.reminder <= now,
-               Task.status != "completed", Task.owner_id == User.id,
+               Task.status != "completed", Task.deleted_at.is_(None), Task.owner_id == User.id,
                User.status == 0, User.telegram_chat_id.is_not(None),
                User.telegram_notifications_enabled.is_(True),
                User.telegram_reminder_notifications.is_(True))
@@ -206,7 +213,7 @@ async def _route_web_push(session, now, batch_size):
             WebPushDelivery.subscription_id == WebPushSubscription.id))
         .where(NotificationEvent.kind == "task_reminder_due", WebPushDelivery.id.is_(None),
                TaskReminder.reminder <= now, Task.status != "completed",
-               Task.owner_id == User.id, User.status == 0,
+               Task.deleted_at.is_(None), Task.owner_id == User.id, User.status == 0,
                TaskReminder.reminder >= WebPushSubscription.created_at)
         .order_by(TaskReminder.reminder.desc(), NotificationEvent.id.desc())
         .limit(batch_size)
@@ -227,7 +234,7 @@ async def _delivery_context(session, delivery):
         ).where(TaskReminder.id == event.reminder_id))
     user = await session.get(User, delivery.user_id)
     task = reminder.task if reminder else None
-    if (not user or user.status != 0 or not task or task.status == "completed"
+    if (not user or user.status != 0 or not task or task.status == "completed" or task.deleted_at is not None
             or task.owner_id != user.id or task.id != event.task_id):
         return None
     return event, reminder, task, user

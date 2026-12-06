@@ -9,7 +9,9 @@ from sqlalchemy import (
     JSON,
     SmallInteger,
     Float,
+    Index,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime
@@ -212,6 +214,7 @@ class Task(Base):
     end_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    deleted_at = Column(DateTime, nullable=True, index=True)
 
     project = relationship("Project", back_populates="tasks")
     labels = relationship(
@@ -226,6 +229,22 @@ class Task(Base):
     subscriptions = relationship(
         "TaskSubscription", back_populates="task", cascade="all, delete-orphan"
     )
+
+
+class TaskEvent(Base):
+    __tablename__ = "task_events"
+    __table_args__ = (Index("ix_task_events_task_id_created_at", "task_id", "created_at"),)
+
+    id = Column(Integer, primary_key=True)
+    task_id = Column(
+        Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    actor_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    kind = Column(String(32), nullable=False)
+    changes = Column(JSON, default=dict, server_default="{}", nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False)
+
+    actor = relationship("User")
 
 
 # ---------------------------------------------------------------------------

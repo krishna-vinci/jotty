@@ -24,7 +24,7 @@ async def _build_user_data(user_id: int, db: AsyncSession) -> dict:
     projects = projects_result.scalars().all()
 
     tasks_result = await db.execute(
-        select(Task).where(Task.owner_id == user_id)
+        select(Task).where(Task.owner_id == user_id, Task.deleted_at.is_(None))
     )
     tasks = tasks_result.scalars().all()
 
