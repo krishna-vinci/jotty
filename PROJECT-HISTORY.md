@@ -77,3 +77,14 @@ What changed:
 
 Verified: robustness_d 12, robustness_c 15, kanban 15, permissions 14, integrations 19, notification_delivery, web_push, browser_sessions all pass on throwaway DBs; migration up/down/up on empty DB; upgrade on throwaway real-data copy kept all tasks and projects.
 Open: frontend (D2); not live.
+
+## 2026-12-06 - Robustness Release E (backend): task relations
+
+What changed:
+- `task_relations` table (subtask, blocks, related) with `GET/POST /v1/tasks/{id}/relations` and `DELETE /v1/tasks/{id}/relations/{relation_id}`; inverse kinds (parent, blocked_by) normalized; self, duplicate, second-parent and cycle checks; row locks against concurrent cycles.
+- `POST /v1/tasks` accepts `parent_id`. TaskResponse adds `parent_id`, `subtask_count`, `subtask_done_count`, `blocked_by_count` (batched).
+- Relations survive soft delete and project delete; removed by FK cascade on permanent delete. Events `relation_added` / `relation_removed` on both tasks.
+- Migration `e1f2a3b4c5d6`.
+
+Verified: robustness_e 10, robustness_d 12, robustness_c 15, kanban 15, permissions 14, integrations 19, web_push, notification_delivery, browser_sessions all pass on throwaway DBs; migration up/down/up on empty DB; upgrade chain on throwaway real-data copy kept 73 tasks / 10 projects.
+Open: relations UI (E2).

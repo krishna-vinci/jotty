@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
@@ -65,6 +66,7 @@ from backend.services.kanban_service import (
 )
 from backend.services.project_service import duplicate_project_with_tasks
 from backend.services.recurrence import format_repeat_rule, parse_repeat_rule
+from backend.services.relation_service import add_task_relation, load_relation_stats, require_relation_task
 from backend.services.task_events import TRACKED_TASK_FIELDS, diff_task, record_event, soft_delete_task
 
 from backend.permissions import (
@@ -122,8 +124,9 @@ def task_response_query():
     )
 
 
-def serialize_task(task: Task, user_id: int) -> dict:
+def serialize_task(task: Task, user_id: int, relation_stats: dict[str, int | None]) -> dict:
     task_dict = task.__dict__.copy()
+    task_dict.update(relation_stats)
     task_dict["labels"] = [
         tl.label for tl in task.labels
         if tl.label and tl.label.owner_id == user_id
@@ -137,6 +140,11 @@ def serialize_task(task: Task, user_id: int) -> dict:
     return task_dict
 
 
+async def serialize_tasks(tasks: Sequence[Task], db: AsyncSession, user_id: int) -> list[dict]:
+    stats = await load_relation_stats(db, [task.id for task in tasks], user_id)
+    return [serialize_task(task, user_id, stats.get(task.id, {})) for task in tasks]
+
+
 async def _get_task_response(
     task_id: int, db: AsyncSession, current_user: User, *, include_deleted: bool = False,
 ):
@@ -144,7 +152,10 @@ async def _get_task_response(
     if not include_deleted:
         query = query.where(Task.deleted_at.is_(None))
     task = await db.scalar(query)
-    return serialize_task(task, current_user.id) if task is not None else None
+    if task is None:
+        return None
+    response, = await serialize_tasks([task], db, current_user.id)
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +176,7 @@ async def get_tasks(
     if project_id is not None:
         query = query.where(Task.project_id == project_id)
     tasks = await db.scalars(query)
-    return [serialize_task(task, current_user.id) for task in tasks]
+    return await serialize_tasks(tasks.all(), db, current_user.id)
 
 
 @router.get("/tasks/{task_id}", response_model=TaskResponse)
@@ -193,13 +204,16 @@ async def create_task(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    if task.parent_id is not None:
+        await require_relation_task(db, task.parent_id, current_user.id, "write")
+
     if task.project_id is None:
         inbox_project = await _get_or_create_current_user_inbox_project(db, current_user)
         task.project_id = inbox_project.id
     else:
         await require_project(db, task.project_id, current_user.id, "write")
 
-    task_data = task.model_dump(exclude={"repeat_rule", "reminders"})
+    task_data = task.model_dump(exclude={"repeat_rule", "reminders", "parent_id"})
     task_data["repeat_after"] = repeat_after
     if repeat_mode is not None:
         task_data["repeat_mode"] = repeat_mode
@@ -211,6 +225,10 @@ async def create_task(
     db.add(db_task)
     await db.flush()
     record_event(db, db_task, current_user.id, "created", {})
+    if task.parent_id is not None:
+        await add_task_relation(
+            db, db_task.id, task.parent_id, "parent", current_user.id, other_permission="write",
+        )
     response = await _get_task_response(db_task.id, db, current_user)
     await db.commit()
     return response

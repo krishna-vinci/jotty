@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from backend.api import (
     _get_task_response, apply_task_patch, change_task_label, lock_task_patch,
-    serialize_task, task_response_query,
+    serialize_tasks, task_response_query,
 )
 from backend.db import get_db
 from backend.models import KanbanBucket, Task, TaskEvent, User
@@ -29,7 +29,7 @@ async def get_trash(
         task_response_query().where(trashed_task_access_condition(current_user.id))
         .order_by(Task.deleted_at.desc(), Task.id.desc()),
     )
-    return [serialize_task(task, current_user.id) for task in tasks]
+    return await serialize_tasks(tasks.all(), db, current_user.id)
 
 
 @router.post("/tasks/{task_id}/restore", response_model=TaskResponse)

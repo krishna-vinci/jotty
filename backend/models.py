@@ -9,6 +9,7 @@ from sqlalchemy import (
     JSON,
     SmallInteger,
     Float,
+    CheckConstraint,
     Index,
     UniqueConstraint,
     func,
@@ -248,6 +249,24 @@ class Task(Base):
     subscriptions = relationship(
         "TaskSubscription", back_populates="task", cascade="all, delete-orphan"
     )
+
+
+class TaskRelation(Base):
+    __tablename__ = "task_relations"
+    __table_args__ = (
+        CheckConstraint("kind IN ('subtask', 'blocks', 'related')", name="ck_task_relations_kind"),
+        CheckConstraint("task_id <> other_task_id", name="ck_task_relations_distinct_tasks"),
+        UniqueConstraint("task_id", "other_task_id", "kind", name="uq_task_relations_tasks_kind"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
+    other_task_id = Column(
+        Integer, ForeignKey("tasks.id", ondelete="CASCADE"), index=True, nullable=False,
+    )
+    kind = Column(String(16), nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False)
 
 
 class TaskEvent(Base):
