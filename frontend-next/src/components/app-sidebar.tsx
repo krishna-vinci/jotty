@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { usePathname } from "next/navigation"
 import Link from "next/link"
 import {
@@ -13,6 +13,8 @@ import {
   Sun,
   Moon,
   Settings,
+  Filter as FilterIcon,
+  Plus,
 } from "lucide-react"
 import { useTheme } from "next-themes"
 
@@ -22,8 +24,10 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupAction,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -34,8 +38,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { ProjectMenu } from "@/components/project-menu"
 import { fetchApiClient } from "@/lib/api-client"
-import type { Project } from "@/lib/types"
+import { FILTERS_CHANGED_EVENT, PROJECTS_CHANGED_EVENT } from "@/lib/app-events"
+import { cn } from "@/lib/utils"
+import type { Project, SavedFilter } from "@/lib/types"
 
 // Define navigation items
 const navMain = [
@@ -49,23 +56,62 @@ export function AppSidebar() {
   const pathname = usePathname()
   const { setTheme } = useTheme()
   const [projects, setProjects] = useState<Project[]>([])
+  const [filters, setFilters] = useState<SavedFilter[]>([])
+  const [showArchived, setShowArchived] = useState(false)
 
   useEffect(() => {
     const loadProjects = async () => {
-      const response = await fetchApiClient("/v1/projects")
-      if (response.ok) {
-        setProjects((await response.json()) as Project[])
+      try {
+        const response = await fetchApiClient("/v1/projects?include_archived=true")
+        if (response.ok) {
+          setProjects((await response.json()) as Project[])
+        }
+      } catch {
+        // keep the previous list when the refresh fails
+      }
+    }
+
+    const loadFilters = async () => {
+      try {
+        const response = await fetchApiClient("/v1/filters")
+        if (response.ok) {
+          setFilters((await response.json()) as SavedFilter[])
+        }
+      } catch {
+        // keep the previous list when the refresh fails
       }
     }
 
     void loadProjects()
+    void loadFilters()
+    const onProjects = () => void loadProjects()
+    const onFilters = () => void loadFilters()
+    window.addEventListener(PROJECTS_CHANGED_EVENT, onProjects)
+    window.addEventListener(FILTERS_CHANGED_EVENT, onFilters)
+    return () => {
+      window.removeEventListener(PROJECTS_CHANGED_EVENT, onProjects)
+      window.removeEventListener(FILTERS_CHANGED_EVENT, onFilters)
+    }
   }, [])
 
-  const orderedProjects = [...projects].sort((a, b) => {
-    if (a.is_favorite && !b.is_favorite) return -1
-    if (!a.is_favorite && b.is_favorite) return 1
-    return a.name.localeCompare(b.name)
-  })
+  const archivedCount = projects.filter((project) => project.archived_at).length
+
+  const orderedProjects = useMemo(
+    () =>
+      projects
+        .filter((project) => showArchived || !project.archived_at)
+        .sort((a, b) => {
+          if (!!a.archived_at !== !!b.archived_at) return a.archived_at ? 1 : -1
+          if (a.is_favorite && !b.is_favorite) return -1
+          if (!a.is_favorite && b.is_favorite) return 1
+          return a.name.localeCompare(b.name)
+        }),
+    [projects, showArchived]
+  )
+
+  const handleProjectUpdated = (updated: Project) => {
+    setProjects((current) => current.map((project) => (project.id === updated.id ? updated : project)))
+  }
 
   return (
     <Sidebar className="border-r">
@@ -95,11 +141,77 @@ export function AppSidebar() {
           <SidebarGroupLabel>Projects</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-               {orderedProjects.map((project) => (
-                 <SidebarMenuItem key={project.id}>
-                   <SidebarMenuButton isActive={pathname === `/projects/${project.id}`} render={<Link href={`/projects/${project.id}`}>{project.name === "Inbox" ? <Inbox className="h-4 w-4" /> : <Hash className="h-4 w-4" />}<span>{project.name}</span></Link>} />
-                 </SidebarMenuItem>
-               ))}
+              {orderedProjects.map((project) => {
+                const archived = !!project.archived_at
+                return (
+                  <SidebarMenuItem key={project.id}>
+                    <SidebarMenuButton
+                      isActive={pathname === `/projects/${project.id}`}
+                      className={cn(archived && "text-muted-foreground")}
+                      render={
+                        <Link href={`/projects/${project.id}`}>
+                          {project.color ? (
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: project.color }} />
+                            </span>
+                          ) : project.name === "Inbox" ? (
+                            <Inbox className="h-4 w-4" />
+                          ) : (
+                            <Hash className="h-4 w-4" />
+                          )}
+                          <span>{project.name}</span>
+                        </Link>
+                      }
+                    />
+                    <ProjectMenu
+                      project={project}
+                      onUpdated={handleProjectUpdated}
+                      trigger={<SidebarMenuAction showOnHover />}
+                    />
+                  </SidebarMenuItem>
+                )
+              })}
+              {archivedCount > 0 ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    size="sm"
+                    aria-pressed={showArchived}
+                    onClick={() => setShowArchived((value) => !value)}
+                    className="text-xs text-muted-foreground"
+                  >
+                    <span>{showArchived ? "Hide archived" : `Show archived (${archivedCount})`}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>Filters</SidebarGroupLabel>
+          <SidebarGroupAction render={<Link href="/filters/new" aria-label="New saved filter" />}>
+            <Plus />
+          </SidebarGroupAction>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {filters.map((filter) => (
+                <SidebarMenuItem key={filter.id}>
+                  <SidebarMenuButton
+                    isActive={pathname === `/filters/${filter.id}`}
+                    render={
+                      <Link href={`/filters/${filter.id}`}>
+                        <FilterIcon className="h-4 w-4" />
+                        <span>{filter.title}</span>
+                      </Link>
+                    }
+                  />
+                </SidebarMenuItem>
+              ))}
+              {filters.length === 0 ? (
+                <SidebarMenuItem>
+                  <p className="px-2 py-1 text-xs text-muted-foreground">No saved filters yet</p>
+                </SidebarMenuItem>
+              ) : null}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

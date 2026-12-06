@@ -1,7 +1,6 @@
 "use client"
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { MoreHorizontal } from "lucide-react"
 import { toast } from "sonner"
 
 import { FiltersPopover, DEFAULT_TASK_FILTERS, applyTaskFilters, countActiveFilters, type TaskFilters } from "@/components/project-views/filters-popover"
@@ -14,7 +13,10 @@ import { useProjectView } from "@/components/project-views/use-project-view"
 import { ViewSwitcher } from "@/components/project-views/view-switcher"
 import { BulkActionBar, type BulkAction } from "@/components/bulk-action-bar"
 import { TaskDetails } from "@/components/task-details"
+import { ProjectMenu } from "@/components/project-menu"
 import { TaskInput } from "@/components/task-input"
+import { Input } from "@/components/ui/input"
+import { patchProject } from "@/lib/project-api"
 import { Card, CardContent } from "@/components/ui/card"
 import { fetchApiClient } from "@/lib/api-client"
 import { toastWithUndo, undoComplete, undoDelete, undoPatch, upsertTask } from "@/lib/undo"
@@ -55,7 +57,10 @@ interface ProjectClientProps {
 }
 
 function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClientProps) {
-    const [project] = useState(initialProject)
+    const [project, setProject] = useState(initialProject)
+    const [renaming, setRenaming] = useState(false)
+    const [renameValue, setRenameValue] = useState("")
+    const [renameBusy, setRenameBusy] = useState(false)
     const [tasks, setTasks] = useState(initialTasks)
     const [filters, setFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS)
     const [selectedTask, setSelectedTask] = useState<Task | null>(null)
@@ -93,6 +98,30 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
         const present = new Set(tasks.map(t => t.id))
         return new Set([...rawSelected].filter(id => present.has(id)))
     }, [rawSelected, tasks])
+
+    const startRename = () => {
+        setRenameValue(project.name)
+        // wait for the menu to finish closing so its focus restore does not blur the input
+        window.setTimeout(() => setRenaming(true), 150)
+    }
+
+    const commitRename = async () => {
+        if (renameBusy) return
+        const trimmed = renameValue.trim()
+        if (!trimmed || trimmed === project.name) {
+            setRenaming(false)
+            return
+        }
+        setRenameBusy(true)
+        try {
+            setProject(await patchProject(project.id, { name: trimmed }))
+            setRenaming(false)
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not rename the project")
+        } finally {
+            setRenameBusy(false)
+        }
+    }
 
     const handleTaskAdd = (newTask: Task) => {
         setTasks(prev => [newTask, ...prev])
@@ -331,16 +360,43 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
                 onTaskRestore={handleTaskRestore}
             />
 
-            <div className="flex items-center gap-2">
-                <h1 className="text-3xl font-semibold text-foreground tracking-tight">{project.name}</h1>
-                <button type="button" aria-label="Project actions" className="text-muted-foreground hover:text-foreground">
-                    <MoreHorizontal className="h-6 w-6" />
-                </button>
+            <div className="flex min-w-0 items-center gap-2">
+                {renaming ? (
+                    <Input
+                        value={renameValue}
+                        onChange={event => setRenameValue(event.target.value)}
+                        onBlur={() => void commitRename()}
+                        onKeyDown={event => {
+                            if (event.key === "Enter") {
+                                event.preventDefault()
+                                void commitRename()
+                            } else if (event.key === "Escape") {
+                                event.preventDefault()
+                                setRenaming(false)
+                            }
+                        }}
+                        disabled={renameBusy}
+                        aria-label="Project name"
+                        autoFocus
+                        className="h-11 max-w-md text-2xl font-semibold"
+                    />
+                ) : (
+                    <h1 className="flex min-w-0 items-center gap-3 text-3xl font-semibold tracking-tight text-foreground">
+                        {project.color ? (
+                            <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+                        ) : null}
+                        <span className="truncate">{project.name}</span>
+                    </h1>
+                )}
+                {project.archived_at ? (
+                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Archived</span>
+                ) : null}
+                <ProjectMenu project={project} onUpdated={setProject} onRename={startRename} />
             </div>
 
             <div className="flex w-full items-center justify-between gap-2">
                 <ViewSwitcher value={view} onChange={changeView} />
-                <FiltersPopover filters={filters} onChange={changeFilters} tasks={tasks} />
+                <FiltersPopover filters={filters} onChange={changeFilters} tasks={tasks} projectId={project.id} />
             </div>
 
             <div role="tabpanel" aria-labelledby={`project-view-tab-${view}`} className="min-w-0">

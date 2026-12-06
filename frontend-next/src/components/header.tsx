@@ -1,7 +1,9 @@
 "use client"
 
-import { Search, Bell, Settings } from "lucide-react"
+import { Search, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { NotificationBell } from "@/components/notification-bell"
+import { useCommandPalette } from "@/components/command-palette"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import {
   DropdownMenu,
@@ -23,6 +25,7 @@ interface HeaderProps {
 
 export function Header({ userInitial, username }: HeaderProps) {
   const router = useRouter()
+  const palette = useCommandPalette()
 
   useEffect(() => {
     void reconcileWebPushAccount(username).catch(() => undefined)
@@ -69,12 +72,16 @@ export function Header({ userInitial, username }: HeaderProps) {
       </Link>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-4">
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground rounded-full">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Search (Ctrl+K)"
+          onClick={() => palette.setOpen(true)}
+          className="text-muted-foreground hover:text-foreground rounded-full"
+        >
           <Search className="h-5 w-5" />
         </Button>
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground rounded-full">
-          <Bell className="h-5 w-5" />
-        </Button>
+        <NotificationBell />
 
         <DropdownMenu>
           <DropdownMenuTrigger

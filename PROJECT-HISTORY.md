@@ -77,3 +77,16 @@ What changed:
 
 Verified: robustness_d 12, robustness_c 15, kanban 15, permissions 14, integrations 19, notification_delivery, web_push, browser_sessions all pass on throwaway DBs; migration up/down/up on empty DB; upgrade on throwaway real-data copy kept all tasks and projects.
 Open: frontend (D2); not live.
+
+## 2026-12-06 - Robustness Release D (frontend): command palette, notification bell, project menu, saved filters
+
+What changed:
+- Cmd/Ctrl+K command palette (header search icon too): tasks, projects, labels, navigation and view actions.
+- Notification bell: unread badge, feed popover, mark-seen, 60 s polling while visible.
+- Project "..." menu (title row, sidebar, project cards): rename, color, favorite, duplicate, archive with undo, delete with typed confirmation and "Archive instead".
+- Sidebar: project color dots, Show archived toggle, Filters section. Saved filters: "Save as filter" in Filters popover, `/filters/new` and `/filters/[id]` pages with editor and List/Table views.
+
+Files: `frontend-next/src/components/{command-palette,notification-bell,project-menu,filter-editor}.tsx`, `app/(dashboard)/filters/*`, `lib/{api-errors,app-events,project-api,saved-filters,types}.ts`, header, sidebar, dashboard layout, project-client, project-card, filters-popover, view-switcher, task-input, overview and projects clients.
+
+Verified: `tsc --noEmit`, `eslint src`, `next build`.
+Not verified: browser interaction (Playwright in Release F).
