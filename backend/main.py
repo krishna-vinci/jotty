@@ -122,26 +122,32 @@ app.add_middleware(
 from backend.api import router as api_router
 from backend.routers.auth import router as auth_router
 from backend.routers.draft_models import router as draft_models_router
+from backend.routers.filters import router as filters_router
 from backend.routers.notifications import router as notifications_router
 from backend.routers.notifications import webhook_router as notifications_webhook_router
+from backend.routers.notifications_feed import router as notifications_feed_router
 from backend.routers.totp import router as totp_router
 from backend.routers.export import router as export_router
 from backend.routers.integrations import router as integrations_router
 from backend.routers.kanban import router as kanban_router
 from backend.routers.push import router as push_router
+from backend.routers.search import router as search_router
 from backend.routers.trash import router as trash_router
 from backend.external_api import external_app
 
 app.include_router(api_router, prefix="/v1")
 app.include_router(auth_router, prefix="/v1")
 app.include_router(draft_models_router, prefix="/v1")
+app.include_router(filters_router, prefix="/v1")
 app.include_router(notifications_router, prefix="/v1")
+app.include_router(notifications_feed_router, prefix="/v1")
 app.include_router(notifications_webhook_router, prefix="/v1")
 app.include_router(totp_router, prefix="/v1")
 app.include_router(export_router, prefix="/v1")
 app.include_router(integrations_router, prefix="/v1")
 app.include_router(kanban_router, prefix="/v1")
 app.include_router(push_router, prefix="/v1")
+app.include_router(search_router, prefix="/v1")
 app.include_router(trash_router, prefix="/v1")
 app.mount("/api/external", external_app)
 

@@ -3,8 +3,8 @@ import re
 from pydantic import (
     BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, field_validator, model_validator,
 )
-from typing import Any, List, Literal, Optional
-from datetime import datetime, timezone
+from typing import Annotated, Any, List, Literal, Optional
+from datetime import date, datetime, timezone
 from enum import Enum
 
 
@@ -49,6 +49,8 @@ class ProjectUpdate(BaseModel):
     prompt: Optional[str] = None
     is_persistent: Optional[bool] = None
     is_favorite: Optional[bool] = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    archived: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -60,7 +62,7 @@ class ProjectUpdate(BaseModel):
             raise ValueError("name must not be empty")
         return stripped
 
-    @field_validator("is_persistent", "is_favorite")
+    @field_validator("is_persistent", "is_favorite", "archived")
     @classmethod
     def reject_null_project_flags(cls, value: Optional[bool]) -> bool:
         if value is None:
@@ -79,9 +81,90 @@ class ProjectUpdate(BaseModel):
 class ProjectResponse(ProjectBase):
     id: int
     created_at: datetime
+    color: str | None = None
+    archived_at: datetime | None = None
 
     class Config:
         from_attributes = True
+
+
+class ProjectDuplicate(BaseModel):
+    title: str | None = None
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str | None) -> str:
+        if value is None or not value.strip():
+            raise ValueError("title must not be empty")
+        return value.strip()
+
+
+class SavedFilterCriteria(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    search: str = Field(default="", max_length=200)
+    show_done: StrictBool = True
+    priority: Annotated[StrictInt, Field(ge=1, le=5)] | None = None
+    label_ids: list[StrictInt] = Field(default_factory=list, max_length=50)
+    project_ids: list[StrictInt] = Field(default_factory=list, max_length=50)
+    due_from: date | None = None
+    due_to: date | None = None
+
+
+SavedFilterTitle = Annotated[str, Field(max_length=250)]
+
+
+class SavedFilterCreate(BaseModel):
+    title: SavedFilterTitle
+    filters: SavedFilterCriteria
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("title must not be empty")
+        return value.strip()
+
+
+class SavedFilterUpdate(BaseModel):
+    title: SavedFilterTitle | None = None
+    filters: SavedFilterCriteria | None = None
+
+    @field_validator("title", "filters")
+    @classmethod
+    def reject_null_fields(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        return SavedFilterCreate.normalize_title(value)
+
+
+class SavedFilterResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    filters: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class NotificationFeedItem(BaseModel):
+    id: int
+    kind: str
+    task_id: int
+    task_title: str
+    created_at: datetime
+    unread: bool
+
+
+class NotificationFeedResponse(BaseModel):
+    items: list[NotificationFeedItem]
+    unread_count: int
 
 
 # --- Task Schemas ---
@@ -398,6 +481,12 @@ class TaskResponse(TaskBase):
 
     class Config:
         from_attributes = True
+
+
+class SearchResponse(BaseModel):
+    tasks: list[TaskResponse]
+    projects: list[ProjectResponse]
+    labels: list[LabelResponse]
 
 
 class TaskEventActor(BaseModel):

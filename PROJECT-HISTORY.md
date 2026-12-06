@@ -51,3 +51,16 @@ What changed:
 
 Verified: test_robustness_c 15, test_kanban 15, test_permissions 14, test_integrations 19 on throwaway DBs; migration up/down/up on empty DB; upgrade on throwaway copy of real DB kept 73/73 tasks; backup scripts tested against a throwaway postgres container (by implementer), compose config valid.
 Open: frontend for trash/undo/activity/bulk (C3); not live.
+
+## 2026-12-06 - Robustness Release D (backend): search, notification feed, project management, saved filters
+
+What changed:
+- `GET /v1/search` (tasks, projects, labels; escaped ILIKE, access checked, trash excluded).
+- `GET /v1/notifications`, `POST /v1/notifications/seen` (`users.notifications_seen_at`).
+- Projects: `color`, `archived_at`; `GET /v1/projects?include_archived=true`; archive via PATCH (admin; Inbox protected); `POST /v1/projects/{id}/duplicate` (buckets + tasks + own labels); `DELETE /v1/projects/{id}` (archived or empty only; tasks go to trash in each owner's Inbox).
+- Saved filters: `saved_filters` table, CRUD under `/v1/filters`, `GET /v1/filters/{id}/tasks` server-side evaluation.
+- `_get_or_create_inbox_project` uses a savepoint instead of a session rollback.
+- Migration `d1e2f3a4b5c6`.
+
+Verified: robustness_d 12, robustness_c 15, kanban 15, permissions 14, integrations 19, notification_delivery, web_push, browser_sessions all pass on throwaway DBs; migration up/down/up on empty DB; upgrade on throwaway real-data copy kept all tasks and projects.
+Open: frontend (D2); not live.

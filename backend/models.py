@@ -46,6 +46,7 @@ class User(Base):
     telegram_daily_digest = Column(Boolean, default=False, nullable=False)
     telegram_quiet_hours_start = Column(String(5), nullable=True)
     telegram_quiet_hours_end = Column(String(5), nullable=True)
+    notifications_seen_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -143,6 +144,8 @@ class Project(Base):
     prompt = Column(Text, nullable=True)
     is_persistent = Column(Boolean, default=False)
     is_favorite = Column(Boolean, default=False, nullable=False)
+    color = Column(String(7), nullable=True)
+    archived_at = Column(DateTime, nullable=True)
     owner_id = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -170,6 +173,22 @@ class Project(Base):
     )
     team_shares = relationship(
         "ProjectTeamShare", back_populates="project", cascade="all, delete-orphan"
+    )
+
+
+class SavedFilter(Base):
+    __tablename__ = "saved_filters"
+    __table_args__ = (UniqueConstraint("owner_id", "title", name="uq_saved_filters_owner_title"),)
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title = Column(String(250), nullable=False)
+    filters = Column(JSON, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, server_default=func.now(), nullable=False)
+    updated_at = Column(
+        DateTime, default=datetime.utcnow, server_default=func.now(), onupdate=datetime.utcnow, nullable=False
     )
 
 

@@ -30,6 +30,7 @@ from backend.schemas import (
     TaskResponse,
     TaskUpdate,
     ProjectCreate,
+    ProjectDuplicate,
     ProjectResponse,
     ProjectUpdate,
     DraftResponse,
@@ -62,6 +63,7 @@ from backend.services.kanban_service import (
     place_in_default,
     sync_task_patch,
 )
+from backend.services.project_service import duplicate_project_with_tasks
 from backend.services.recurrence import format_repeat_rule, parse_repeat_rule
 from backend.services.task_events import TRACKED_TASK_FIELDS, diff_task, record_event, soft_delete_task
 
@@ -77,14 +79,9 @@ from backend.permissions import (
 router = APIRouter()
 
 
-async def _get_or_create_inbox_project(db: AsyncSession, current_user: User) -> Project:
-    result = await db.execute(
-        select(Project).where(
-            Project.name == "Inbox",
-            Project.owner_id == current_user.id,
-        )
-    )
-    inbox_project = result.scalars().first()
+async def _get_or_create_inbox_project(db: AsyncSession, user_id: int) -> Project:
+    query = select(Project).where(Project.name == "Inbox", Project.owner_id == user_id)
+    inbox_project = await db.scalar(query)
     if inbox_project:
         return inbox_project
 
@@ -92,26 +89,28 @@ async def _get_or_create_inbox_project(db: AsyncSession, current_user: User) -> 
         name="Inbox",
         description="Default project for unassigned tasks",
         is_persistent=True,
-        owner_id=current_user.id,
+        owner_id=user_id,
     )
-    db.add(inbox_project)
-
     try:
-        await db.flush()
+        async with db.begin_nested():
+            db.add(inbox_project)
+            await db.flush()
     except IntegrityError:
-        await db.rollback()
-        result = await db.execute(
-            select(Project).where(
-                Project.name == "Inbox",
-                Project.owner_id == current_user.id,
-            )
-        )
-        inbox_project = result.scalars().first()
+        inbox_project = await db.scalar(query)
         if inbox_project:
             return inbox_project
         raise HTTPException(status_code=409, detail="Could not create Inbox project")
 
     return inbox_project
+
+
+async def _get_or_create_current_user_inbox_project(db: AsyncSession, current_user: User) -> Project:
+    return await _get_or_create_inbox_project(db, current_user.id)
+
+
+def literal_search_pattern(query: str) -> str:
+    escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return f"%{escaped}%"
 
 
 def task_response_query():
@@ -195,7 +194,7 @@ async def create_task(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if task.project_id is None:
-        inbox_project = await _get_or_create_inbox_project(db, current_user)
+        inbox_project = await _get_or_create_current_user_inbox_project(db, current_user)
         task.project_id = inbox_project.id
     else:
         await require_project(db, task.project_id, current_user.id, "write")
@@ -621,13 +620,14 @@ async def unsubscribe_from_task(
 
 @router.get("/projects", response_model=List[ProjectResponse])
 async def get_projects(
+    include_archived: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(
-        select(Project).where(project_access_condition(current_user.id))
-    )
-    return result.scalars().all()
+    query = select(Project).where(project_access_condition(current_user.id))
+    if not include_archived:
+        query = query.where(Project.archived_at.is_(None))
+    return (await db.scalars(query)).all()
 
 
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
@@ -665,9 +665,20 @@ async def update_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_project = await require_project(db, project_id, current_user.id, "write")
-
     update_data = project.model_dump(exclude_unset=True)
+    archived = update_data.pop("archived", None)
+    permission = "admin" if archived is not None else "write"
+    db_project = await require_project(db, project_id, current_user.id, permission)
+
+    if archived is not None:
+        db_project = await lock_project(db, project_id)
+        if archived and (
+            db_project.is_persistent or db_project.name == "Inbox"
+            or update_data.get("is_persistent") or update_data.get("name") == "Inbox"
+        ):
+            raise HTTPException(status_code=409, detail="Inbox project cannot be archived")
+        db_project.archived_at = (db_project.archived_at or datetime.utcnow()) if archived else None
+
     for key, value in update_data.items():
         setattr(db_project, key, value)
 
@@ -680,6 +691,69 @@ async def update_project(
         ) from exc
     await db.refresh(db_project)
     return db_project
+
+
+@router.post("/projects/{project_id}/duplicate", response_model=ProjectResponse)
+async def duplicate_project(
+    project_id: int,
+    payload: ProjectDuplicate | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    await require_project(db, project_id, current_user.id)
+    source = await lock_project(db, project_id)
+    title = payload.title if payload else None
+    duplicate = await duplicate_project_with_tasks(db, source, current_user.id, title)
+    await db.commit()
+    return duplicate
+
+
+@router.delete("/projects/{project_id}")
+async def delete_project(
+    project_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    user_id = current_user.id
+    row = (await db.execute(
+        select(Project, project_access_condition(user_id, "admin"))
+        .where(Project.id == project_id).with_for_update(of=Project),
+    )).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    project, can_admin = row
+    if not can_admin:
+        raise HTTPException(status_code=403, detail="Project admin permission required")
+    if project.is_persistent or project.name == "Inbox":
+        raise HTTPException(status_code=409, detail="Inbox project cannot be deleted")
+
+    tasks = (await db.scalars(
+        select(Task).where(Task.project_id == project_id).order_by(Task.id)
+        .with_for_update(key_share=True),
+    )).all()
+    active_tasks = [task for task in tasks if task.deleted_at is None]
+    if active_tasks and project.archived_at is None:
+        raise HTTPException(status_code=409, detail="Archive the project before deleting it")
+
+    if tasks:
+        owner_ids = {task.owner_id if task.owner_id is not None else user_id for task in tasks}
+        inboxes = {
+            owner_id: await _get_or_create_inbox_project(db, owner_id)
+            for owner_id in sorted(owner_ids)
+        }
+        for task in active_tasks:
+            soft_delete_task(db, task, user_id)
+        # Move trash to the destination Inbox and clear bucket references before deleting the source project.
+        for task in tasks:
+            owner_id = task.owner_id if task.owner_id is not None else user_id
+            task.project_id = inboxes[owner_id].id
+            task.bucket_id = None
+            task.kanban_position = None
+        await db.flush()
+
+    await db.delete(project)
+    await db.commit()
+    return {"ok": True, "trashed_tasks": len(active_tasks)}
 
 
 # ---------------------------------------------------------------------------
