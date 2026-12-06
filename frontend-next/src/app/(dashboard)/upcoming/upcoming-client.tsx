@@ -7,6 +7,7 @@ import { TaskDetails } from "@/components/task-details"
 import { TaskRow } from "@/components/task-row"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { fetchApiClient } from "@/lib/api-client"
+import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import { formatDateKeyLabel, getDateKeyInTimeZone, getTodayDateKey } from "@/lib/timezone"
 import type { Project, Task } from "@/lib/types"
 
@@ -76,13 +77,23 @@ export function UpcomingClient({ initialTasks, initialProjects, timezone }: Upco
     setSelectedTask(null)
   }
 
+  const handleTaskRestore = (restored: Task) => {
+    setTasks((current) => upsertTask(current, restored))
+  }
+
   const handleTaskCheck = async (taskId: number, checked: boolean) => {
+    const previous = tasks.find((task) => task.id === taskId)
     const status: Task["status"] = checked ? "completed" : "pending"
     setTasks((current) => current.map((task) => (task.id === taskId ? { ...task, status } : task)))
-    await fetchApiClient(`/v1/tasks/${taskId}`, {
+    const response = await fetchApiClient(`/v1/tasks/${taskId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
+    })
+    if (!response.ok || !previous) return
+    toastWithUndo(checked ? "Task completed" : "Task reopened", async () => {
+      const restored = await undoComplete(taskId, previous.status)
+      setTasks((current) => current.map((task) => (task.id === taskId ? restored : task)))
     })
   }
 
@@ -114,6 +125,7 @@ export function UpcomingClient({ initialTasks, initialProjects, timezone }: Upco
         onClose={() => setSelectedTask(null)}
         onTaskUpdate={handleTaskUpdate}
         onTaskDelete={handleTaskDelete}
+        onTaskRestore={handleTaskRestore}
       />
 
       {scheduledSections.length === 0 ? (

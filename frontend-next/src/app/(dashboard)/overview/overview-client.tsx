@@ -8,6 +8,7 @@ import { TaskInput } from "@/components/task-input"
 import { TaskRow } from "@/components/task-row"
 import { Card, CardContent } from "@/components/ui/card"
 import { fetchApiClient } from "@/lib/api-client"
+import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import type { Project, Task } from "@/lib/types"
 
 export function OverviewClient({ initialProjects = [], initialTasks = [] }: { initialProjects: Project[], initialTasks: Task[] }) {
@@ -43,6 +44,10 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
         setTasks(prev => prev.filter(t => t.id !== taskId));
     }
 
+    const handleTaskRestore = (restored: Task) => {
+        setTasks(prev => upsertTask(prev, restored));
+    }
+
     const handleTaskCheck = async (taskId: number, checked: boolean) => {
         const originalTask = tasks.find(t => t.id === taskId);
         if (!originalTask) return;
@@ -54,10 +59,19 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
         setTasks(updatedTasks);
 
         try {
-            await fetchApiClient(`/v1/tasks/${taskId}`, {
+            const response = await fetchApiClient(`/v1/tasks/${taskId}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ status: newStatus })
+            });
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+            const saved = (await response.json()) as Task;
+            setTasks(prev => prev.map(t => t.id === taskId ? saved : t));
+            toastWithUndo(checked ? "Task completed" : "Task reopened", async () => {
+                const restored = await undoComplete(taskId, originalTask.status);
+                setTasks(prev => prev.map(t => t.id === taskId ? restored : t));
             });
         } catch {
             // Revert on error
@@ -99,6 +113,7 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                 onClose={() => setSelectedTask(null)}
                 onTaskUpdate={handleTaskUpdate}
                 onTaskDelete={handleTaskDelete}
+                onTaskRestore={handleTaskRestore}
             />
 
             <section>

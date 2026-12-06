@@ -51,3 +51,17 @@ What changed:
 
 Verified: test_robustness_c 15, test_kanban 15, test_permissions 14, test_integrations 19 on throwaway DBs; migration up/down/up on empty DB; upgrade on throwaway copy of real DB kept 73/73 tasks; backup scripts tested against a throwaway postgres container (by implementer), compose config valid.
 Open: frontend for trash/undo/activity/bulk (C3); not live.
+
+## 2026-12-06 - Robustness Release C (frontend): undo, trash page, activity tab, bulk actions
+
+What changed:
+- `lib/undo.ts`: sonner toast with Undo (6 s). Wired for complete/reopen (project views, overview, upcoming, favorites, task sheet), delete from task sheet (restore), kanban drag (move back), gantt drag (PATCH back), all bulk actions.
+- Settings > Trash page: restore, delete forever, empty trash, days-until-purge.
+- Task sheet: Details / Activity tabs with humanized event timeline.
+- Bulk selection in List and Table (shift-click range, select-all-visible, Esc), sticky action bar calling `/v1/tasks/bulk`.
+
+Files: `frontend-next/src/lib/{undo,relative-time,types}.ts`, `components/{bulk-action-bar,task-activity,task-details,task-row}.tsx`, `components/ui/checkbox.tsx`, `project-views/{list,table,kanban}-view.tsx`, `project-client.tsx`, overview/upcoming/favorites clients, `settings/trash/*`, `settings/layout.tsx`.
+
+Verified: `tsc --noEmit`, `eslint src`, `next build`.
+Not verified: browser interaction (no browser available; Playwright arrives in Release F).
+Notes: task editor page has no delete and task sheet has no project selector, so those undo cases do not exist yet.

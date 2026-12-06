@@ -6,6 +6,7 @@ import { Star } from "lucide-react"
 import { TaskDetails } from "@/components/task-details"
 import { TaskRow } from "@/components/task-row"
 import { fetchApiClient } from "@/lib/api-client"
+import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import type { Project, Task } from "@/lib/types"
 
 export function FavoritesClient({ initialTasks, initialProjects }: { initialTasks: Task[], initialProjects: Project[] }) {
@@ -22,14 +23,26 @@ export function FavoritesClient({ initialTasks, initialProjects }: { initialTask
         setSelectedTask(current => current?.id === taskId ? null : current)
     }
 
+    const handleTaskRestore = (restored: Task) => {
+        if (restored.is_favorite) {
+            setTasks(prev => upsertTask(prev, restored))
+        }
+    }
+
     const handleTaskCheck = async (taskId: number, checked: boolean) => {
+        const previous = tasks.find(t => t.id === taskId)
         const newStatus: Task["status"] = checked ? 'completed' : 'pending'
         setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
-        await fetchApiClient(`/v1/tasks/${taskId}`, {
+        const response = await fetchApiClient(`/v1/tasks/${taskId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ status: newStatus })
         });
+        if (!response.ok || !previous) return
+        toastWithUndo(checked ? "Task completed" : "Task reopened", async () => {
+            const restored = await undoComplete(taskId, previous.status)
+            setTasks(prev => prev.map(t => t.id === taskId ? restored : t))
+        })
     };
 
     const handleFavorite = async (taskId: number, fav: boolean) => {
@@ -57,6 +70,7 @@ export function FavoritesClient({ initialTasks, initialProjects }: { initialTask
                 onClose={() => setSelectedTask(null)}
                 onTaskUpdate={handleTaskUpdate}
                 onTaskDelete={handleTaskDelete}
+                onTaskRestore={handleTaskRestore}
             />
 
             {tasks.length === 0 ? (

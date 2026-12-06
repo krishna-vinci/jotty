@@ -9,9 +9,11 @@ import { useUserPreferences } from "@/components/user-preferences-provider"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { LabelBadge } from "@/components/label-badge"
+import { TaskActivity } from "@/components/task-activity"
 import type { Label, Task } from "@/lib/types"
 import { formatRepeatRule } from "@/lib/task-schedule"
 import { fromDateTimeLocal, toDateTimeLocal } from "@/lib/timezone"
+import { toastWithUndo, undoDelete } from "@/lib/undo"
 import { Input } from "./ui/input"
 
 function stripHtml(html: string | null | undefined) {
@@ -28,6 +30,7 @@ interface TaskDetailsProps {
   onClose: () => void
   onTaskUpdate: (task: Task) => void
   onTaskDelete: (taskId: number) => void
+  onTaskRestore?: (task: Task) => void
 }
 
 const LABEL_COLORS = ["#2563eb", "#0891b2", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#db2777"]
@@ -36,7 +39,7 @@ function getRandomLabelColor() {
   return LABEL_COLORS[Math.floor(Math.random() * LABEL_COLORS.length)]
 }
 
-export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete }: TaskDetailsProps) {
+export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete, onTaskRestore }: TaskDetailsProps) {
   const { timezone } = useUserPreferences()
   const [editableTask, setEditableTask] = useState<Task | null>(task)
   const [availableLabels, setAvailableLabels] = useState<Label[]>([])
@@ -44,6 +47,8 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
   const [labelsLoading, setLabelsLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<"details" | "activity">("details")
+  const [activityVersion, setActivityVersion] = useState(0)
 
   useEffect(() => {
     setEditableTask(task)
@@ -201,12 +206,14 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
       try {
         await syncLabels()
         const updated = await refreshTask()
+        setActivityVersion((value) => value + 1)
         onTaskUpdate(updated)
         onClose()
       } catch (labelError) {
         const refreshedTask = await refreshTask()
         setEditableTask(refreshedTask)
         onTaskUpdate(refreshedTask)
+        setActivityVersion((value) => value + 1)
         setError(labelError instanceof Error ? `Task saved, but labels could not be fully updated: ${labelError.message}` : "Task saved, but labels could not be fully updated")
       }
     } catch (updateError) {
@@ -224,6 +231,10 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
       }
       onTaskDelete(task.id)
       onClose()
+      toastWithUndo("Task deleted", async () => {
+        const restored = await undoDelete(task.id)
+        onTaskRestore?.(restored)
+      })
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Failed to delete task")
     }
@@ -247,6 +258,36 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
             </div>
           </div>
 
+          <div role="tablist" aria-label="Task sections" className="flex gap-1 border-b">
+            {(["details", "activity"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`task-tab-${id}`}
+                aria-selected={tab === id}
+                aria-controls={`task-panel-${id}`}
+                onClick={() => setTab(id)}
+                className={`-mb-px border-b-2 px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-ring ${tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              >
+                {id === "details" ? "Details" : "Activity"}
+              </button>
+            ))}
+          </div>
+
+          {tab === "activity" ? (
+            <div role="tabpanel" id="task-panel-activity" aria-labelledby="task-tab-activity" className="min-h-[12rem]">
+              <TaskActivity taskId={task.id} refreshKey={activityVersion} />
+            </div>
+          ) : null}
+
+          <div
+            role="tabpanel"
+            id="task-panel-details"
+            aria-labelledby="task-tab-details"
+            hidden={tab !== "details"}
+            className="flex flex-col space-y-4"
+          >
           <div className="rounded-xl border bg-muted/20 px-4 py-4 text-sm text-muted-foreground">
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
@@ -353,6 +394,8 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete 
                 })}
               </div>
             </div>
+          </div>
+
           </div>
 
           {error ? <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</div> : null}

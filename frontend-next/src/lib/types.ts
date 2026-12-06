@@ -48,6 +48,18 @@ export interface Task {
   reminders?: TaskReminder[]
   bucket_id?: number | null
   kanban_position?: number | null
+  deleted_at?: string | null
+}
+
+export type TaskEventKind = "created" | "updated" | "moved" | "deleted" | "restored"
+
+export interface TaskEvent {
+  id: number
+  task_id: number
+  kind: TaskEventKind
+  changes: Record<string, [unknown, unknown]>
+  created_at: string
+  actor: { id: number; username: string } | null
 }
 
 export interface KanbanBucket {

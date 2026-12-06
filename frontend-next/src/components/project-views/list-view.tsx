@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { TaskRow } from "@/components/task-row"
 import { Button } from "@/components/ui/button"
 import type { Project } from "@/lib/types"
-import type { ViewCommonProps } from "./types"
+import type { SelectionProps, ViewCommonProps } from "./types"
 
 export function ListView({
   project,
@@ -13,7 +13,10 @@ export function ListView({
   onResetFilters,
   onTaskUpdate,
   onOpenTask,
-}: ViewCommonProps & { project: Project }) {
+  selection,
+}: ViewCommonProps & { project: Project; selection?: SelectionProps }) {
+  const orderedIds = tasks.map((task) => task.id)
+  const anySelected = (selection?.selectedIds.size ?? 0) > 0
   return (
     <Card className="w-full min-h-[300px] overflow-hidden border-none shadow-none bg-transparent">
       <CardContent className="p-2 pb-2">
@@ -29,6 +32,15 @@ export function ListView({
                 isRecurring={!!task.repeat_after}
                 labels={task.labels}
                 editHref={`/tasks/${task.id}`}
+                selection={
+                  selection
+                    ? {
+                        selected: selection.selectedIds.has(task.id),
+                        anySelected,
+                        onSelect: (shift) => selection.onSelect(task.id, { shift, orderedIds }),
+                      }
+                    : undefined
+                }
                 checked={task.status === "completed"}
                 onClick={() => onOpenTask(task)}
                 onCheckedChange={(checked) => void onTaskUpdate(task.id, { status: checked ? "completed" : "pending" })}

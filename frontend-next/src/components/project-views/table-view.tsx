@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3 } from "lucide-react"
 
 import { LabelBadge } from "@/components/label-badge"
@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDateInTimeZone } from "@/lib/timezone"
 import { cn } from "@/lib/utils"
 import type { Project, Task } from "@/lib/types"
-import type { ViewCommonProps } from "./types"
+import type { SelectionProps, ViewCommonProps } from "./types"
 
 type ColumnId = "id" | "done" | "title" | "priority" | "labels" | "due" | "start" | "end" | "created" | "updated"
 
@@ -110,7 +110,8 @@ export function TableView({
   onResetFilters,
   onTaskUpdate,
   onOpenTask,
-}: ViewCommonProps & { project: Project }) {
+  selection,
+}: ViewCommonProps & { project: Project; selection?: SelectionProps }) {
   const { timezone } = useUserPreferences()
   const subscribe = useCallback((listener: () => void) => {
     window.addEventListener(COLUMNS_EVENT, listener)
@@ -145,6 +146,10 @@ export function TableView({
   const currentPage = Math.min(page, pageCount - 1)
   const rows = sorted.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
   const shownColumns = COLUMNS.filter((column) => visible.includes(column.id))
+  const orderedIds = rows.map((task) => task.id)
+  const selectedOnPage = selection ? orderedIds.filter((id) => selection.selectedIds.has(id)).length : 0
+  const allOnPage = orderedIds.length > 0 && selectedOnPage === orderedIds.length
+  const shiftRef = useRef(false)
 
   const toggleSort = (column: ColumnId) => {
     setSort((prev) => (prev.column === column ? { column, direction: prev.direction === "asc" ? "desc" : "asc" } : { column, direction: "asc" }))
@@ -247,6 +252,16 @@ export function TableView({
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
+                  {selection ? (
+                    <TableHead className="w-8">
+                      <Checkbox
+                        checked={allOnPage}
+                        indeterminate={selectedOnPage > 0 && !allOnPage}
+                        onCheckedChange={(checked) => selection.onSelectMany(orderedIds, !!checked)}
+                        aria-label="Select all visible tasks"
+                      />
+                    </TableHead>
+                  ) : null}
                   {shownColumns.map((column) => {
                     const active = sort.column === column.id
                     const SortIcon = !active ? ArrowUpDown : sort.direction === "asc" ? ArrowUp : ArrowDown
@@ -274,7 +289,28 @@ export function TableView({
               </TableHeader>
               <TableBody>
                 {rows.map((task) => (
-                  <TableRow key={task.id} className={cn(task.status === "completed" && "opacity-60")}>
+                  <TableRow
+                    key={task.id}
+                    data-state={selection?.selectedIds.has(task.id) ? "selected" : undefined}
+                    className={cn(task.status === "completed" && "opacity-60")}
+                  >
+                    {selection ? (
+                      <TableCell className="w-8">
+                        <span
+                          className="inline-flex"
+                          role="presentation"
+                          onClickCapture={(event) => {
+                            shiftRef.current = event.shiftKey
+                          }}
+                        >
+                          <Checkbox
+                            checked={selection.selectedIds.has(task.id)}
+                            onCheckedChange={() => selection.onSelect(task.id, { shift: shiftRef.current, orderedIds })}
+                            aria-label="Select task"
+                          />
+                        </span>
+                      </TableCell>
+                    ) : null}
                     {shownColumns.map((column) => (
                       <TableCell key={column.id} className="whitespace-nowrap">
                         {renderCell(task, column.id)}

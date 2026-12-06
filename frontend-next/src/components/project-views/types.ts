@@ -15,3 +15,9 @@ export interface ViewCommonProps {
   onTaskUpdate: TaskUpdateHandler
   onOpenTask: (task: Task) => void
 }
+
+export interface SelectionProps {
+  selectedIds: Set<number>
+  onSelect: (id: number, opts: { shift: boolean; orderedIds: number[] }) => void
+  onSelectMany: (ids: number[], selected: boolean) => void
+}

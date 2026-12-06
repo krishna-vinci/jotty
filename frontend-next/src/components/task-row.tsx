@@ -2,6 +2,8 @@
 
 import Link from "next/link"
 
+import { useRef } from "react"
+
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { LabelBadge } from "@/components/label-badge"
@@ -24,6 +26,11 @@ interface TaskRowProps {
   labels?: Label[]
   projectColor?: string
   editHref?: string
+  selection?: {
+    selected: boolean
+    anySelected: boolean
+    onSelect: (shiftKey: boolean) => void
+  }
 }
 
 export function TaskRow({
@@ -39,10 +46,12 @@ export function TaskRow({
   isRecurring,
   labels,
   editHref,
+  selection,
 }: TaskRowProps) {
   const { timezone } = useUserPreferences()
   const isCompleted = checked
   const dueLabel = formatDateInTimeZone(dueDateStr, timezone)
+  const shiftRef = useRef(false)
 
   return (
     <div
@@ -63,10 +72,31 @@ export function TaskRow({
         "group flex items-center gap-3 px-3.5 py-2.5 rounded-lg transition-all duration-150 relative w-full",
         onClick ? "cursor-pointer" : "cursor-default",
         isCompleted ? "opacity-50" : "opacity-100",
+        selection?.selected && "bg-accent/60",
         "hover:bg-accent/80 hover:shadow-[0_1px_8px_rgba(0,0,0,0.08)] hover:z-10 z-0 bg-transparent shadow-none"
       )}
     >
       <div className="flex w-full items-center gap-3">
+        {selection ? (
+          <div
+            className={cn(
+              "shrink-0 flex items-center justify-center transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+              selection.anySelected || selection.selected ? "opacity-100" : "opacity-0"
+            )}
+            onClickCapture={(e) => {
+              shiftRef.current = e.shiftKey
+            }}
+            onClick={(e) => e.stopPropagation()}
+            role="presentation"
+          >
+            <Checkbox
+              checked={selection.selected}
+              onCheckedChange={() => selection.onSelect(shiftRef.current)}
+              aria-label="Select task"
+            />
+          </div>
+        ) : null}
+
         {/* Checkbox */}
         <div
           className="shrink-0 flex items-center justify-center"
@@ -77,7 +107,7 @@ export function TaskRow({
             id={`task-${taskId}-toggle`}
             checked={isCompleted}
             onCheckedChange={(v) => onCheckedChange(!!v)}
-            aria-label="Toggle task"
+            aria-label="Mark done"
           />
         </div>
 
