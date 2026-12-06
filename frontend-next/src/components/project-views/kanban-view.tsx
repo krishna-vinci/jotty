@@ -25,6 +25,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { fetchApiClient } from "@/lib/api-client"
+import { toastWithUndo, undoMove } from "@/lib/undo"
 import type { KanbanBucket, Project, Task } from "@/lib/types"
 import { applyTaskFilters, type TaskFilters } from "./filters-popover"
 import { KanbanCardOverlay } from "./kanban-card"
@@ -208,7 +209,7 @@ export function KanbanView({ project, tasks, onTaskUpdate, onOpenTask, onTasksCh
     }
   }
 
-  const moveTask = async (task: Task, bucketId: number, position: number) => {
+  const moveTask = async (task: Task, bucketId: number, position: number, withUndo = false) => {
     const previous = task
     const target = bucketsRef.current.find((bucket) => bucket.id === bucketId)
     const source = bucketsRef.current.find((bucket) => bucket.id === task.bucket_id)
@@ -229,6 +230,14 @@ export function KanbanView({ project, tasks, onTaskUpdate, onOpenTask, onTasksCh
       if (!response.ok) throw new Error(await readApiError(response, "Could not move the task"))
       const saved = (await response.json()) as Task
       onTasksChange?.((prev) => prev.map((item) => (item.id === saved.id ? saved : item)))
+      if (withUndo && previous.bucket_id != null && previous.kanban_position != null) {
+        const originalBucket = previous.bucket_id
+        const originalPosition = previous.kanban_position
+        toastWithUndo("Task moved", async () => {
+          const reverted = await undoMove(saved.id, originalBucket, originalPosition)
+          onTasksChange?.((prev) => prev.map((item) => (item.id === reverted.id ? reverted : item)))
+        })
+      }
       return saved
     } catch (moveError) {
       onTasksChange?.((prev) => prev.map((item) => (item.id === previous.id ? previous : item)))
@@ -336,7 +345,7 @@ export function KanbanView({ project, tasks, onTaskUpdate, onOpenTask, onTasksCh
     const prevTask = index > 0 ? taskById.get(ids[index - 1]) : undefined
     const nextTask = index < ids.length - 1 ? taskById.get(ids[index + 1]) : undefined
     const position = computePosition(prevTask?.kanban_position, nextTask?.kanban_position)
-    void moveTask(task, container, position)
+    void moveTask(task, container, position, true)
   }
 
   const finishColumnDrag = async (event: DragEndEvent, bucketId: number) => {

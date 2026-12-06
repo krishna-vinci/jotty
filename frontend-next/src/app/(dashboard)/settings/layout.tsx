@@ -1,7 +1,7 @@
 "use client"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { User, Lock, Tags, Download, Upload, Bell, Cable, BrainCircuit } from 'lucide-react';
+import { User, Lock, Tags, Download, Upload, Bell, Cable, BrainCircuit, Trash2 } from 'lucide-react';
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -13,6 +13,7 @@ const navItems = [
     { href: '/settings/labels',   label: 'Labels',        icon: Tags },
     { href: '/settings/export',   label: 'Export & Backups',     icon: Download },
     { href: '/settings/import',   label: 'Import from services', icon: Upload },
+    { href: '/settings/trash',    label: 'Trash',         icon: Trash2 },
 ];
 
 export default function SettingsLayout({
