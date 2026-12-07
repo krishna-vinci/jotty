@@ -32,6 +32,7 @@ import {
   normalizeCriteria,
   updateSavedFilter,
 } from "@/lib/saved-filters"
+import { isCompleted } from "@/lib/completed-tasks"
 import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import type { Label, Project, SavedFilter, SavedFilterCriteria, Task } from "@/lib/types"
 
@@ -74,6 +75,11 @@ export function FilterClient({ filterId }: { filterId: number | null }) {
   tasksRef.current = tasks
 
   const criteria = useMemo(() => normalizeCriteria(filter?.filters), [filter])
+  // The saved show_done is honoured on the client too, so a task completed here leaves a "hide done" view at once.
+  const visibleTasks = useMemo(
+    () => (criteria.show_done ? tasks : tasks.filter((task) => !isCompleted(task))),
+    [criteria.show_done, tasks]
+  )
 
   const prefill = useMemo<SavedFilterCriteria>(
     () => ({
@@ -270,7 +276,7 @@ export function FilterClient({ filterId }: { filterId: number | null }) {
   const chips = describeCriteria(criteria, labels, projects)
   const viewProps = {
     project: pseudoProject,
-    tasks,
+    tasks: visibleTasks,
     isFiltered: false,
     onResetFilters: () => undefined,
     onTaskUpdate: updateTask,
@@ -378,7 +384,7 @@ export function FilterClient({ filterId }: { filterId: number | null }) {
       <div className="flex w-full items-center justify-between gap-2">
         <ViewSwitcher value={view} onChange={setView} views={FILTER_VIEWS} />
         <p className="text-sm text-muted-foreground">
-          {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+          {visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}
         </p>
       </div>
 

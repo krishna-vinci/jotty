@@ -7,7 +7,8 @@ test.describe("project filters and saved filters", () => {
   test("search, hide done, priority and labels narrow the list", async ({ page }) => {
     await page.goto(`/projects/${seed().owner.projects["E2E Project"]}?view=list`)
     await expect(page.getByText("Buy groceries", { exact: true })).toBeVisible()
-    await expect(page.getByText("Archive old invoices", { exact: true })).toBeVisible()
+    // Completed tasks sit in a collapsed section.
+    await expect(page.getByText("Archive old invoices", { exact: true })).toHaveCount(0)
 
     await page.getByRole("button", { name: /^Filters/ }).click()
     await page.getByLabel("Search tasks").fill("report")
@@ -15,11 +16,11 @@ test.describe("project filters and saved filters", () => {
     await expect(page.getByText("Buy groceries", { exact: true })).toHaveCount(0)
     await page.getByLabel("Search tasks").fill("")
 
-    await page.getByRole("checkbox", { name: "Show done tasks" }).click()
-    await expect(page.getByText("Archive old invoices", { exact: true })).toHaveCount(0)
-    await expect(page.getByText("Buy groceries", { exact: true })).toBeVisible()
-    await page.getByRole("checkbox", { name: "Show done tasks" }).click()
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Completed (2)" }).click()
     await expect(page.getByText("Archive old invoices", { exact: true })).toBeVisible()
+    await expect(page.getByText("Buy groceries", { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: /^Filters/ }).click()
 
     await page.getByRole("button", { name: "5", exact: true }).click()
     await expect(page.getByText("Review pull requests", { exact: true })).toBeVisible()
@@ -49,6 +50,8 @@ test.describe("project filters and saved filters", () => {
     await expect(page.getByText("Write quarterly report", { exact: true })).toBeVisible()
     await expect(page.getByText("Buy groceries", { exact: true })).toHaveCount(0)
     await expect(page.getByRole("link", { name: "E2E saved filter" })).toBeVisible()
+    // The default choice (completed tasks hidden) is saved with the filter.
+    await expect(page.getByRole("list", { name: "Filter criteria" })).toContainText("Hiding done tasks")
 
     await page.getByRole("button", { name: "Rename filter" }).click()
     const rename = page.getByLabel("Filter title")

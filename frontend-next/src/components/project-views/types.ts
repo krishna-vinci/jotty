@@ -10,6 +10,8 @@ export type TaskUpdateHandler = (id: number, patch: TaskPatch) => void | Promise
 
 export interface ViewCommonProps {
   tasks: Task[]
+  /** Table and Gantt only: the shared "Show completed" state. Without it every given task is shown. */
+  completed?: { show: boolean; onShowChange: (show: boolean) => void }
   isFiltered: boolean
   onResetFilters: () => void
   onTaskUpdate: TaskUpdateHandler
@@ -20,4 +22,6 @@ export interface SelectionProps {
   selectedIds: Set<number>
   onSelect: (id: number, opts: { shift: boolean; orderedIds: number[] }) => void
   onSelectMany: (ids: number[], selected: boolean) => void
+  /** Called whenever the set of displayed rows changes, so hidden rows leave the selection. */
+  onVisibleChange: (ids: number[]) => void
 }

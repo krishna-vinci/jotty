@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react"
 
+import { CompletedSection, useCompletedState } from "@/components/completed-section"
 import { ProjectCard } from "@/components/project-card"
 import { TaskDetails } from "@/components/task-details"
 import { TaskInput } from "@/components/task-input"
 import { TaskRow } from "@/components/task-row"
 import { Card, CardContent } from "@/components/ui/card"
 import { fetchApiClient } from "@/lib/api-client"
+import { splitCompleted } from "@/lib/completed-tasks"
 import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import { TASK_SYNCED_EVENT, seedTaskSnapshots } from "@/lib/offline-queue"
 import { reconcileSyncedTask, type TaskSyncDetail } from "@/lib/offline-queue-core"
@@ -32,13 +34,9 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
       return () => window.removeEventListener(TASK_SYNCED_EVENT, onSynced)
     }, [])
 
-    const sortedTasks = useMemo(() => {
-        return [...tasks].sort((a, b) => {
-            if (a.status === 'completed' && b.status !== 'completed') return 1;
-            if (a.status !== 'completed' && b.status === 'completed') return -1;
-            return 0; // Or other sorting logic
-        });
-    }, [tasks]);
+    const { open: openTasks, completed: completedTasks } = useMemo(() => splitCompleted(tasks, false), [tasks])
+    const completedState = useCompletedState()
+    const visibleCompleted = completedState.open ? completedTasks.slice(0, completedState.shown) : []
 
     const sortedProjects = useMemo(() => {
         return [...projects].sort((a, b) => {
@@ -113,6 +111,24 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
         });
     };
 
+    const renderRow = (task: Task) => (
+        <TaskRow
+            key={task.id}
+            taskId={task.id}
+            title={task.content}
+            projectName={task.project_id ? projects.find(p => p.id === task.project_id)?.name ?? null : "Inbox"}
+            isFavorite={task.is_favorite}
+            dueDateStr={task.due_date}
+            isRecurring={!!task.repeat_after}
+            labels={task.labels}
+            editHref={`/tasks/${task.id}`}
+            checked={task.status === 'completed'}
+            onClick={() => setSelectedTask(task)}
+            onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
+            onFavorite={(fav) => handleFavorite(task.id, fav)}
+        />
+    );
+
     return (
         <div className="space-y-8">
             <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
@@ -138,28 +154,20 @@ export function OverviewClient({ initialProjects = [], initialTasks = [] }: { in
                         <div className="mb-3 ml-1 flex items-center justify-between gap-3">
                             <h2 className="text-[15px] font-semibold text-card-foreground">Current Tasks</h2>
                             <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                                {tasks.length} task{tasks.length === 1 ? "" : "s"}
+                                {openTasks.length} task{openTasks.length === 1 ? "" : "s"}
                             </span>
                         </div>
                         <ul className="m-0 flex max-h-[calc(100vh-22rem)] min-h-[18rem] flex-col gap-0.5 overflow-y-auto p-0 list-none">
-                            {sortedTasks.map(task => (
-                                <li key={task.id}>
-                                    <TaskRow
-                                        taskId={task.id}
-                                        title={task.content}
-                                        projectName={task.project_id ? projects.find(p => p.id === task.project_id)?.name ?? null : "Inbox"}
-                                        isFavorite={task.is_favorite}
-                                         dueDateStr={task.due_date}
-                                         isRecurring={!!task.repeat_after}
-                                         labels={task.labels}
-                                         editHref={`/tasks/${task.id}`}
-                                         checked={task.status === 'completed'}
-                                        onClick={() => setSelectedTask(task)}
-                                        onCheckedChange={(checked) => handleTaskCheck(task.id, checked)}
-                                        onFavorite={(fav) => handleFavorite(task.id, fav)}
-                                    />
-                                </li>
+                            {openTasks.map(task => (
+                                <li key={task.id}>{renderRow(task)}</li>
                             ))}
+                            {completedTasks.length > 0 && (
+                                <li className="mt-2">
+                                    <CompletedSection state={completedState} total={completedTasks.length}>
+                                        {visibleCompleted.map(renderRow)}
+                                    </CompletedSection>
+                                </li>
+                            )}
                              {tasks.length === 0 && (
                                 <li className="my-2 flex min-h-[14rem] flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-10 text-center text-sm text-muted-foreground">
                                     <p className="font-medium text-foreground">No tasks yet</p>

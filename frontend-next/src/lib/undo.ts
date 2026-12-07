@@ -62,3 +62,16 @@ export function upsertTask(list: Task[], task: Task): Task[] {
     ? list.map((item) => (item.id === task.id ? task : item))
     : [task, ...list]
 }
+
+/** Soft-deletes a task and offers Undo; resolves once the server accepted the delete. */
+export async function deleteTaskWithUndo(taskId: number, onRestore?: (task: Task) => void) {
+  const response = await fetchApiClient(`/v1/tasks/${taskId}`, { method: "DELETE" })
+  if (!response.ok) {
+    throw new Error(await response.text())
+  }
+  toastWithUndo("Task deleted", async () => {
+    // Restore first: an optional call would skip its arguments when there is no callback.
+    const restored = await undoDelete(taskId)
+    onRestore?.(restored)
+  })
+}

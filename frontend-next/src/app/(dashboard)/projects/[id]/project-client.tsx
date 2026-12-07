@@ -94,7 +94,8 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
     const tasksRef = useRef(tasks)
     tasksRef.current = tasks
 
-    const filteredTasks = useMemo(() => applyTaskFilters(tasks, filters), [tasks, filters])
+    // Completed tasks are handled per view: a collapsed section in List, the "Show completed" control in Table and Gantt.
+    const filteredTasks = useMemo(() => applyTaskFilters(tasks, { ...filters, showDone: true }), [tasks, filters])
 
     const clearSelection = useCallback(() => {
         anchorRef.current = null
@@ -273,6 +274,15 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
         })
     }, [])
 
+    const handleVisibleChange = useCallback((ids: number[]) => {
+        const visible = new Set(ids)
+        if (anchorRef.current !== null && !visible.has(anchorRef.current)) anchorRef.current = null
+        setRawSelected(prev => {
+            const kept = [...prev].filter(id => visible.has(id))
+            return kept.length === prev.size ? prev : new Set(kept)
+        })
+    }, [])
+
     const selectionCount = selectedIds.size
 
     useEffect(() => {
@@ -375,6 +385,7 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
         selectedIds,
         onSelect: handleSelect,
         onSelectMany: handleSelectMany,
+        onVisibleChange: handleVisibleChange,
     }
 
     const isFiltered = countActiveFilters(filters) > 0
@@ -384,6 +395,10 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
         onResetFilters: resetFilters,
         onTaskUpdate: updateTask,
         onOpenTask: setSelectedTask,
+    }
+    const completed = {
+        show: filters.showDone,
+        onShowChange: (show: boolean) => changeFilters({ ...filters, showDone: show }),
     }
 
     return (
@@ -454,8 +469,8 @@ function ProjectClientInner({ initialProject, initialTasks = [] }: ProjectClient
 
             <div role="tabpanel" aria-labelledby={`project-view-tab-${view}`} className="min-w-0">
                 {view === "list" ? <ListView project={project} {...viewProps} allTasks={tasks} selection={selection} /> : null}
-                {view === "table" ? <TableView project={project} {...viewProps} selection={selection} /> : null}
-                {view === "gantt" ? <GanttView project={project} {...viewProps} /> : null}
+                {view === "table" ? <TableView project={project} {...viewProps} completed={completed} selection={selection} /> : null}
+                {view === "gantt" ? <GanttView project={project} {...viewProps} completed={completed} /> : null}
                 {view === "kanban" ? (
                     <KanbanView
                         project={project}
