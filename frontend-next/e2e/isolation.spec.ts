@@ -39,7 +39,8 @@ test("another account never sees the previous account's cached data", async ({ p
   await expect(page.getByRole("link", { name: "E2E Project" })).toBeVisible()
   await waitForOfflineReady(page)
   await page.goto(`/projects/${ownerProject}?view=list`)
-  await expect(page.getByText("Write quarterly report", { exact: true })).toBeVisible()
+  // By role: while the page streams in, a hidden copy of the row exists for a moment.
+  await expect(page.getByRole("button", { name: /Write quarterly report/ })).toBeVisible()
   await waitForPageCached(page)
   expect((await cacheNames(page)).some((name) => name.endsWith(`-${ownerKey}`))).toBe(true)
 
