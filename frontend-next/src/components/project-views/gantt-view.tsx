@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
+import { ShowCompletedToggle } from "@/components/completed-section"
 import { useUserPreferences } from "@/components/user-preferences-provider"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { isCompleted } from "@/lib/completed-tasks"
 import { getDateKeyInTimeZone, getTimeZoneParts, getTodayDateKey, zonedPartsToUtcDate } from "@/lib/timezone"
 import { cn } from "@/lib/utils"
 import { fetchRelations } from "@/lib/relations-api"
@@ -101,6 +103,7 @@ type Row =
 export function GanttView({
   project,
   tasks,
+  completed,
   isFiltered,
   onResetFilters,
   onTaskUpdate,
@@ -120,7 +123,7 @@ export function GanttView({
   const dayCount = rangeTo - rangeFrom + 1
   const trackWidth = dayCount * DAY_WIDTH
 
-  const rows = useMemo<Row[]>(() => {
+  const eligibleRows = useMemo<Row[]>(() => {
     const dated: Row[] = []
     const undated: Row[] = []
     for (const task of tasks) {
@@ -142,6 +145,11 @@ export function GanttView({
     undated.sort((a, b) => a.task.id - b.task.id)
     return showUndated ? [...dated, ...undated] : dated
   }, [tasks, timezone, rangeFrom, rangeTo, showUndated])
+  const completedCount = useMemo(() => eligibleRows.filter((row) => isCompleted(row.task)).length, [eligibleRows])
+  const rows = useMemo(
+    () => (completed && !completed.show ? eligibleRows.filter((row) => !isCompleted(row.task)) : eligibleRows),
+    [eligibleRows, completed]
+  )
 
   const [relationCache, setRelationCache] = useState<Map<number, RelationEntry>>(() => new Map())
   const relationCacheRef = useRef(relationCache)
@@ -333,6 +341,7 @@ export function GanttView({
         <p>No tasks yet in {project.name}!</p>
       )
     }
+    if (completedCount > 0 && !completed?.show) return <p>No open tasks here. Show completed to see {completedCount}.</p>
     return <p>No dated tasks in this range. Change the range or show tasks without dates.</p>
   }
 
@@ -370,6 +379,7 @@ export function GanttView({
           <Checkbox checked={showUndated} onCheckedChange={(checked) => setShowUndated(!!checked)} aria-label="Show tasks without dates" />
           Show tasks without dates
         </label>
+        {completed ? <ShowCompletedToggle count={completedCount} checked={completed.show} onCheckedChange={completed.onShowChange} /> : null}
       </div>
 
       {rows.length === 0 ? (

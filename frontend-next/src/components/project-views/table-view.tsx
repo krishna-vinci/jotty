@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3 } from "lucide-react"
 
+import { ShowCompletedToggle } from "@/components/completed-section"
 import { LabelBadge } from "@/components/label-badge"
 import { BlockedBadge, SubtaskChip } from "@/components/task-badges"
 import { useUserPreferences } from "@/components/user-preferences-provider"
@@ -10,10 +11,12 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { isCompleted } from "@/lib/completed-tasks"
 import { formatDateInTimeZone } from "@/lib/timezone"
 import { cn } from "@/lib/utils"
 import type { Project, Task } from "@/lib/types"
 import type { SelectionProps, ViewCommonProps } from "./types"
+import { useReportVisible } from "./use-report-visible"
 
 type ColumnId = "id" | "done" | "title" | "subtasks" | "priority" | "labels" | "due" | "start" | "end" | "created" | "updated"
 
@@ -109,7 +112,8 @@ function compareTasks(a: Task, b: Task, sort: SortState) {
 
 export function TableView({
   project,
-  tasks,
+  tasks: allTasks,
+  completed,
   isFiltered,
   onResetFilters,
   onTaskUpdate,
@@ -145,7 +149,13 @@ export function TableView({
     window.dispatchEvent(new Event(COLUMNS_EVENT))
   }
 
+  const completedCount = useMemo(() => allTasks.filter(isCompleted).length, [allTasks])
+  const tasks = useMemo(
+    () => (completed && !completed.show ? allTasks.filter((task) => !isCompleted(task)) : allTasks),
+    [allTasks, completed]
+  )
   const sorted = useMemo(() => [...tasks].sort((a, b) => compareTasks(a, b, sort)), [tasks, sort])
+  useReportVisible(selection, sorted.map((task) => task.id))
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
   const rows = sorted.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
@@ -225,7 +235,8 @@ export function TableView({
 
   return (
     <div className="w-full min-w-0 space-y-3">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-2">
+        {completed ? <ShowCompletedToggle count={completedCount} checked={completed.show} onCheckedChange={completed.onShowChange} /> : <span />}
         <Popover>
           <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="gap-2" />}>
             <Columns3 className="h-4 w-4" />
@@ -248,7 +259,9 @@ export function TableView({
 
       {tasks.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-          {isFiltered ? (
+          {completedCount > 0 && !completed?.show ? (
+            <p>No open tasks. Show completed to see {completedCount}.</p>
+          ) : isFiltered ? (
             <>
               <p>No tasks match these filters</p>
               <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>

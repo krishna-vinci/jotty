@@ -10,12 +10,6 @@ const rows = (page: Page) =>
     .locator('div[role="button"][tabindex="0"]')
     .filter({ has: page.getByRole("checkbox", { name: "Select task" }) })
 
-async function hideDone(page: Page) {
-  await page.getByRole("button", { name: /^Filters/ }).click()
-  await page.getByRole("checkbox", { name: "Show done tasks" }).click()
-  await page.keyboard.press("Escape")
-}
-
 /** Selects the first row, then shift-clicks the third, and returns their titles. */
 async function selectRange(page: Page): Promise<string[]> {
   await expect(rows(page)).not.toHaveCount(0)
@@ -32,7 +26,6 @@ test.describe("bulk actions, undo and trash", () => {
     const api = await Api.as("owner")
     const { projects, tasks } = seed().owner
     await page.goto(`/projects/${projects["E2E Project"]}?view=list`)
-    await hideDone(page)
     const picked = await selectRange(page)
 
     await page.getByRole("toolbar", { name: "Bulk actions" }).getByRole("button", { name: "Complete" }).click()
@@ -52,7 +45,6 @@ test.describe("bulk actions, undo and trash", () => {
     const api = await Api.as("owner")
     const { projects, tasks } = seed().owner
     await page.goto(`/projects/${projects["E2E Project"]}?view=list`)
-    await hideDone(page)
     const [first, second, third] = await selectRange(page)
 
     await page.getByRole("toolbar", { name: "Bulk actions" }).getByRole("button", { name: "Delete", exact: true }).click()

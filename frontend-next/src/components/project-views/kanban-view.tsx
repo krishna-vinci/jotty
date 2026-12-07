@@ -30,7 +30,7 @@ import type { KanbanBucket, Project, Task } from "@/lib/types"
 import { applyTaskFilters, type TaskFilters } from "./filters-popover"
 import { KanbanCardOverlay } from "./kanban-card"
 import { KanbanColumn } from "./kanban-column"
-import { columnId, computePosition, readApiError, sortByPosition } from "./kanban-utils"
+import { columnId, computePosition, dropPosition, limitColumn, readApiError, sortByPosition } from "./kanban-utils"
 import type { TaskUpdateHandler } from "./types"
 
 export interface KanbanViewProps {
@@ -66,6 +66,7 @@ export function KanbanView({ project, tasks, onTaskUpdate, onOpenTask, onTasksCh
   const [activeTaskId, setActiveTaskId] = useState<number | null>(null)
   const [addingBucket, setAddingBucket] = useState(false)
   const [bucketTitle, setBucketTitle] = useState("")
+  const [expandedBuckets, setExpandedBuckets] = useState<Set<number>>(() => new Set())
 
   const tasksRef = useRef(tasks)
   tasksRef.current = tasks
@@ -342,9 +343,8 @@ export function KanbanView({ project, tasks, onTaskUpdate, onOpenTask, onTasksCh
       return
     }
 
-    const prevTask = index > 0 ? taskById.get(ids[index - 1]) : undefined
-    const nextTask = index < ids.length - 1 ? taskById.get(ids[index + 1]) : undefined
-    const position = computePosition(prevTask?.kanban_position, nextTask?.kanban_position)
+    const fullColumn = sortByPosition(tasksRef.current.filter((item) => item.bucket_id === container)).map((item) => item.id)
+    const position = dropPosition(ids, taskId, (id) => taskById.get(id)?.kanban_position, fullColumn)
     void moveTask(task, container, position, true)
   }
 
@@ -425,23 +425,28 @@ export function KanbanView({ project, tasks, onTaskUpdate, onOpenTask, onTasksCh
     >
       <div className="flex items-start gap-4 overflow-x-auto pb-3">
         <SortableContext items={sortedBuckets.map((bucket) => columnId(bucket.id))} strategy={horizontalListSortingStrategy}>
-          {sortedBuckets.map((bucket) => (
-            <KanbanColumn
-              key={bucket.id}
-              bucket={bucket}
-              tasks={(shown[bucket.id] ?? []).map((id) => taskById.get(id)).filter((task): task is Task => !!task)}
-              totalCount={totals[bucket.id] ?? 0}
-              isOnlyBucket={sortedBuckets.length <= 1}
-              onRename={(title) => void updateBucket(bucket.id, { title }, { title }, false)}
-              onSetLimit={(limit) => void updateBucket(bucket.id, { limit }, { limit }, false)}
-              onSetDone={(isDone) => void updateBucket(bucket.id, { is_done: isDone }, { is_done: isDone }, true)}
-              onSetDefault={() => void updateBucket(bucket.id, { is_default: true }, { is_default: true }, true)}
-              onDelete={() => void deleteBucket(bucket.id)}
-              onAddTask={(title) => addTask(bucket, title)}
-              onOpenTask={onOpenTask}
-              onToggleTask={toggleTask}
-            />
-          ))}
+          {sortedBuckets.map((bucket) => {
+            const { shown: cardIds, hidden } = limitColumn(shown[bucket.id] ?? [], bucket.is_done, expandedBuckets.has(bucket.id))
+            return (
+              <KanbanColumn
+                key={bucket.id}
+                bucket={bucket}
+                tasks={cardIds.map((id) => taskById.get(id)).filter((task): task is Task => !!task)}
+                hiddenCount={hidden}
+                onShowMore={() => setExpandedBuckets((prev) => new Set(prev).add(bucket.id))}
+                totalCount={totals[bucket.id] ?? 0}
+                isOnlyBucket={sortedBuckets.length <= 1}
+                onRename={(title) => void updateBucket(bucket.id, { title }, { title }, false)}
+                onSetLimit={(limit) => void updateBucket(bucket.id, { limit }, { limit }, false)}
+                onSetDone={(isDone) => void updateBucket(bucket.id, { is_done: isDone }, { is_done: isDone }, true)}
+                onSetDefault={() => void updateBucket(bucket.id, { is_default: true }, { is_default: true }, true)}
+                onDelete={() => void deleteBucket(bucket.id)}
+                onAddTask={(title) => addTask(bucket, title)}
+                onOpenTask={onOpenTask}
+                onToggleTask={toggleTask}
+              />
+            )
+          })}
         </SortableContext>
 
         <div className="w-72 shrink-0">
