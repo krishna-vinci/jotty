@@ -156,7 +156,7 @@ export function defaultSelection(rows: ProposalRow[]): Set<string> {
   return new Set(rows.filter((row) => row.available).map((row) => row.key))
 }
 
-/** Unchecking a parent unchecks its children; checking a child checks its parent. */
+/** A parent toggles its children with it; checking a child checks its parent. */
 export function toggleRow(rows: ProposalRow[], selected: Set<string>, key: string): Set<string> {
   const row = rows.find((item) => item.key === key)
   if (!row || !row.available) return selected
@@ -166,6 +166,7 @@ export function toggleRow(rows: ProposalRow[], selected: Set<string>, key: strin
     for (const child of rows) if (child.parent_key === key) next.delete(child.key)
   } else {
     next.add(key)
+    for (const child of rows) if (child.parent_key === key && child.available) next.add(child.key)
     if (row.parent_key) next.add(row.parent_key)
   }
   return next

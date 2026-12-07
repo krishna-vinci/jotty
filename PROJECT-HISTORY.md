@@ -133,3 +133,17 @@ What changed:
 
 Verified (implementer runs): 38/38 e2e twice with no flakes, tsc, lint, build, node tests 39/39; e2e stack torn down.
 Open: orchestrator has not re-run e2e independently; not live.
+
+## 2026-12-07 - AI assistant chat, completed-task folding, delete button fixes
+
+What changed:
+- Design grilled by Claude and Astra: `docs/superpowers/specs/2026-12-07-ai-chat-design.md`, wire shapes in `2026-12-07-ai-chat-fixtures.json`.
+- `pi-draft` `POST /chat` streams one model call through the Pi SDK (`pi-draft/chat.mjs`). The tool loop runs in the backend as the signed-in user; Pi has no database access or user token.
+- Backend `routers/chat.py`, `services/chat_{service,tools,apply}.py`, migration `f1a2b3c4d5e6` (chat tables only). The model reads tasks and proposes changes; only the Apply endpoint writes, in one transaction with permission and staleness checks.
+- Frontend `/chat` (Assistant), sidebar, palette and project menu entries, review cards, voice to text in the composer.
+- Completed tasks fold into "Completed (N)" in lists, are hidden by default in Table and Gantt, and Kanban done columns show the last 10.
+- Task dialog delete button no longer overlaps the close button; the full task editor has Delete with Undo.
+- E2E stack gains `e2e/fake-pi.mjs`, a scripted model.
+
+Verified: chat backend tests 27, existing kanban, robustness and permissions suites 66, Pi adapter tests 4, full Playwright suite, migration up/down/up on a throwaway copy of real data with identical task data.
+Open: not yet tried with the real configured model; not live.

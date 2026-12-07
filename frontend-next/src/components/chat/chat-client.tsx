@@ -42,6 +42,7 @@ const STARTERS = [
   { label: "Break down a project", text: "Break down this project into tasks: ", send: false },
 ]
 
+const STOPPED_BY_USER = "stopped by user"
 const APPLY_UNCERTAIN = "Could not confirm whether the changes were applied. Check your tasks, then try again."
 
 function scrollParent(element: HTMLElement | null): HTMLElement | null {
@@ -263,7 +264,13 @@ export function ChatClient({ initialProjectId }: { initialProjectId: number | nu
       else await watch(id)
     } catch (error) {
       if (controller.signal.aborted) {
-        setMessages(markRunningStopped)
+        // Leaving the chat also aborts, and then these messages are no longer on screen.
+        if (controller.signal.reason !== STOPPED_BY_USER) return
+        setMessages((current) =>
+          current.some((item) => item.turn_id === turnId && item.role === "assistant")
+            ? markRunningStopped(current)
+            : [...current, { ...base, id: userId - 1, role: "assistant", text: "", status: "stopped" }],
+        )
       } else if (streamed && id !== null) {
         await watch(id)
       } else {
@@ -393,7 +400,7 @@ export function ChatClient({ initialProjectId }: { initialProjectId: number | nu
   const showEmpty = ready && !loading && !loadError && messages.length === 0
 
   return (
-    <div ref={rootRef} className="mx-auto flex min-h-[calc(100dvh-14rem)] w-full max-w-3xl flex-col gap-4">
+    <div ref={rootRef} className="mx-auto flex min-h-[calc(100dvh-14rem)] md:min-h-[calc(100dvh-7.5rem)] w-full max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Assistant</h1>
@@ -484,7 +491,7 @@ export function ChatClient({ initialProjectId }: { initialProjectId: number | nu
           value={draft}
           onChange={setDraft}
           onSend={submit}
-          onStop={() => streamRef.current?.abort()}
+          onStop={() => streamRef.current?.abort(STOPPED_BY_USER)}
           streaming={sending}
           disabled={!ready || loading || polling}
           textareaRef={textareaRef}

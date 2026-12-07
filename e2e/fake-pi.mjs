@@ -87,8 +87,8 @@ const server = createServer(async (request, response) => {
       say("I couldn’t find a task to change.");
     } else if (keyword.includes("move")) {
       say(`Here is the change to [${task.title}](/tasks/${task.id}).`, "propose_changes", {
-        summary: "Reschedule the task",
-        actions: [{ kind: "update_task", task_id: task.id, due: "2099-12-11" }],
+        summary: "Reschedule the tasks",
+        actions: tasks.slice(0, 2).map((item) => ({ kind: "update_task", task_id: item.id, due: "2099-12-11" })),
       });
     } else {
       say(`I’ve prepared a proposal to trash [${task.title}](/tasks/${task.id}).`, "propose_changes", {

@@ -111,6 +111,7 @@ test("selection rules: parent and child, unavailable rows", () => {
   assert.deepEqual([...withoutParent], ["u1", "u2", "d1"])
   const childOnly = stream.toggleRow(rows, withoutParent, "p.2")
   assert.deepEqual([...childOnly].sort(), ["d1", "p", "p.2", "u1", "u2"])
+  assert.deepEqual([...stream.toggleRow(rows, withoutParent, "p")].sort(), [...all].sort())
   const dropChild = stream.toggleRow(rows, all, "p.1")
   assert.ok(dropChild.has("p") && !dropChild.has("p.1"))
   assert.equal(stream.toggleRow(rows, all, "x"), all)
