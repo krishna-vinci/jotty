@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Hash,
   List,
+  MessageSquare,
   Star,
   Sun,
   Moon,
@@ -50,6 +51,7 @@ const navMain = [
   { title: "Upcoming", url: "/upcoming", icon: CalendarClock },
   { title: "Projects", url: "/projects", icon: List },
   { title: "Favorites", url: "/projects/favorites", icon: Star },
+  { title: "Assistant", url: "/chat", icon: MessageSquare },
 ]
 
 export function AppSidebar() {

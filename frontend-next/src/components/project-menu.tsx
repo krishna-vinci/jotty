@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Archive, ArchiveRestore, Copy, MoreHorizontal, Palette, Pencil, Star, Trash2 } from "lucide-react"
+import { Archive, ArchiveRestore, Copy, MessageSquare, MoreHorizontal, Palette, Pencil, Star, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -217,6 +217,11 @@ export function ProjectMenu({
           >
             <Pencil /> Rename
           </DropdownMenuItem>
+          {archived ? null : (
+            <DropdownMenuItem onClick={() => router.push(`/chat?project=${project.id}`)}>
+              <MessageSquare /> Ask about this project
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem disabled={pending} onClick={() => setDialog("color")}>
             <Palette /> Color
           </DropdownMenuItem>

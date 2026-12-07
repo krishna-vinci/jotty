@@ -20,6 +20,7 @@ import {
   Hash,
   List,
   Loader2,
+  MessageSquare,
   Plus,
   Search,
   Settings,
@@ -203,6 +204,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
     const actions: PaletteItem[] = [
       { id: "action-new-task", label: "New task", icon: Plus, onSelect: newTask },
+      { id: "action-assistant", label: "Ask assistant", icon: MessageSquare, onSelect: () => go("/chat") },
       { id: "action-overview", label: "Go to Overview", icon: CalendarDays, onSelect: () => go("/overview") },
       { id: "action-upcoming", label: "Go to Upcoming", icon: CalendarClock, onSelect: () => go("/upcoming") },
       { id: "action-favorites", label: "Go to Favorites", icon: Star, onSelect: () => go("/projects/favorites") },
