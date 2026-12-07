@@ -1,17 +1,22 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Star } from "lucide-react"
 
+import { CompletedSection, useCompletedState } from "@/components/completed-section"
 import { TaskDetails } from "@/components/task-details"
 import { TaskRow } from "@/components/task-row"
 import { fetchApiClient } from "@/lib/api-client"
+import { splitCompleted } from "@/lib/completed-tasks"
 import { toastWithUndo, undoComplete, upsertTask } from "@/lib/undo"
 import type { Project, Task } from "@/lib/types"
 
 export function FavoritesClient({ initialTasks, initialProjects }: { initialTasks: Task[], initialProjects: Project[] }) {
     const [tasks, setTasks] = useState(initialTasks)
     const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+    const { open: openTasks, completed: completedTasks } = useMemo(() => splitCompleted(tasks, false), [tasks])
+    const completedState = useCompletedState()
+    const visibleCompleted = completedState.open ? completedTasks.slice(0, completedState.shown) : []
 
     const handleTaskUpdate = (updatedTask: Task) => {
         setTasks(prev => prev.map(t => t.id === updatedTask.id ? updatedTask : t))
@@ -56,6 +61,24 @@ export function FavoritesClient({ initialTasks, initialProjects }: { initialTask
         });
     };
 
+    const renderRow = (task: Task) => (
+        <TaskRow
+            key={task.id}
+            taskId={task.id}
+            title={task.content}
+            projectName={task.project_id ? initialProjects.find(p => p.id === task.project_id)?.name ?? null : 'Inbox'}
+            isFavorite={task.is_favorite}
+            dueDateStr={task.due_date}
+            isRecurring={!!task.repeat_after}
+            labels={task.labels}
+            editHref={`/tasks/${task.id}`}
+            checked={task.status === 'completed'}
+            onClick={() => setSelectedTask(task)}
+            onCheckedChange={(v) => handleTaskCheck(task.id, v)}
+            onFavorite={(v) => handleFavorite(task.id, v)}
+        />
+    )
+
     return (
         <div className="space-y-6">
             <div className="flex items-center gap-3">
@@ -80,24 +103,17 @@ export function FavoritesClient({ initialTasks, initialProjects }: { initialTask
                     <p className="text-sm mt-1">Star a task to pin it here.</p>
                 </div>
             ) : (
-                <div className="divide-y divide-border/50 rounded-xl border border-border overflow-hidden">
-                    {tasks.map(task => (
-                        <TaskRow
-                            key={task.id}
-                            taskId={task.id}
-                            title={task.content}
-                            projectName={task.project_id ? initialProjects.find(p => p.id === task.project_id)?.name ?? null : 'Inbox'}
-                            isFavorite={task.is_favorite}
-                                dueDateStr={task.due_date}
-                                isRecurring={!!task.repeat_after}
-                                labels={task.labels}
-                                editHref={`/tasks/${task.id}`}
-                                checked={task.status === 'completed'}
-                            onClick={() => setSelectedTask(task)}
-                            onCheckedChange={(v) => handleTaskCheck(task.id, v)}
-                            onFavorite={(v) => handleFavorite(task.id, v)}
-                        />
-                    ))}
+                <div className="space-y-4">
+                    {openTasks.length > 0 && (
+                        <div className="divide-y divide-border/50 rounded-xl border border-border overflow-hidden">
+                            {openTasks.map(renderRow)}
+                        </div>
+                    )}
+                    <CompletedSection state={completedState} total={completedTasks.length}>
+                        <div className="divide-y divide-border/50 rounded-xl border border-border overflow-hidden">
+                            {visibleCompleted.map(renderRow)}
+                        </div>
+                    </CompletedSection>
                 </div>
             )}
         </div>

@@ -15,7 +15,7 @@ import { TaskRelationsSection } from "@/components/task-relations"
 import type { Label, Task } from "@/lib/types"
 import { formatRepeatRule } from "@/lib/task-schedule"
 import { fromDateTimeLocal, toDateTimeLocal } from "@/lib/timezone"
-import { toastWithUndo, undoDelete } from "@/lib/undo"
+import { deleteTaskWithUndo } from "@/lib/undo"
 import { Input } from "./ui/input"
 
 function stripHtml(html: string | null | undefined) {
@@ -246,16 +246,9 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete,
 
   const handleDelete = async () => {
     try {
-      const response = await fetchApiClient(`/v1/tasks/${task.id}`, { method: "DELETE" })
-      if (!response.ok) {
-        throw new Error(await response.text())
-      }
+      await deleteTaskWithUndo(task.id, onTaskRestore)
       onTaskDelete(task.id)
       onClose()
-      toastWithUndo("Task deleted", async () => {
-        const restored = await undoDelete(task.id)
-        onTaskRestore?.(restored)
-      })
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Failed to delete task")
     }
@@ -263,7 +256,7 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete,
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-h-[92vh] max-w-[640px] gap-0 overflow-y-auto p-0">
+      <DialogContent className="max-h-[92vh] gap-0 sm:max-w-[640px] overflow-y-auto p-0">
         <DialogTitle className="sr-only">{task.content}</DialogTitle>
         <div className="flex h-full w-full flex-col space-y-4 bg-transparent p-6 text-card-foreground">
           <div className="flex items-start justify-between gap-4">
@@ -272,8 +265,15 @@ export function TaskDetails({ task, isOpen, onClose, onTaskUpdate, onTaskDelete,
               onChange={(event) => handleFieldChange("content", event.target.value)}
               className="-ml-3 text-lg font-semibold border-none focus-visible:ring-1"
             />
-            <div className="mt-1 flex flex-shrink-0 items-center gap-2">
-              <Button variant="ghost" size="icon" onClick={() => void handleDelete()} className="text-muted-foreground">
+            <div className="mt-1 mr-10 flex flex-shrink-0 items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete task"
+                title="Delete task"
+                onClick={() => void handleDelete()}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>

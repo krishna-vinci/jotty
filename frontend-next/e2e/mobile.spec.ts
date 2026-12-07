@@ -63,4 +63,18 @@ test.describe("mobile layout (375px)", () => {
     await expectInsideViewport(page, '[data-slot="popover-content"]')
     await expectNoHorizontalScroll(page)
   })
+
+  test("assistant keeps the composer visible without horizontal scroll", async ({ page }) => {
+    await page.goto("/chat")
+    await expect(page.getByRole("heading", { level: 1, name: "Assistant" })).toBeVisible()
+    await expectNoHorizontalScroll(page)
+    await expectInsideViewport(page, 'textarea[aria-label="Message the assistant"]')
+
+    const composer = page.getByRole("textbox", { name: "Message the assistant" })
+    await composer.fill("a fairly long message that should wrap inside the composer instead of pushing the page sideways at this width")
+    await composer.press("Enter")
+    await expect(page.locator('[data-message-role="assistant"]').first()).toBeVisible()
+    await expectNoHorizontalScroll(page)
+    await expectInsideViewport(page, 'textarea[aria-label="Message the assistant"]')
+  })
 })

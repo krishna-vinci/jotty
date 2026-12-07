@@ -137,6 +137,11 @@ self.addEventListener("activate", (event) => {
   })())
 })
 
+// Chat is online only: its pages and data are never cached.
+function isChatPath(url) {
+  return url.pathname === "/chat" || url.pathname.startsWith("/chat/") || url.pathname.startsWith("/api/v1/chat")
+}
+
 function isStaticAsset(url) {
   return url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest"
 }
@@ -207,6 +212,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
+  if (isChatPath(url)) {
+    if (request.mode === "navigate") event.respondWith(fetch(request).catch(() => offlineFallback()))
+    return
+  }
   if (request.mode === "navigate") {
     event.respondWith(navigate(request))
   } else if (isStaticAsset(url)) {

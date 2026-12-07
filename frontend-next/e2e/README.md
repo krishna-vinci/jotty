@@ -42,6 +42,6 @@ each file (or test, for mutating specs) re-seeds through `e2e/support/seed.ts`.
 
 ## Specs
 
-`ui-basics`, `views`, `filters`, `bulk-undo-trash`, `activity`, `palette-bell`, `project-menu`,
+`ui-basics`, `views`, `filters`, `completed`, `task-delete`, `bulk-undo-trash`, `activity`, `palette-bell`, `project-menu`,
 `offline` (needs the production service worker), `isolation`, `mobile` (mobile project only, 375x812),
-and `relations` (skipped placeholder until the relations UI lands).
+and `relations`, and `chat` (needs the fake Pi service).

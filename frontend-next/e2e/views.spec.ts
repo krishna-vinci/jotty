@@ -56,7 +56,7 @@ test.describe("project views", () => {
 
     await header("Title").getByRole("button").click()
     const firstTitle = page.locator("tbody tr").first().getByRole("button").first()
-    await expect(firstTitle).toHaveText("Archive old invoices")
+    await expect(firstTitle).toHaveText("Buy groceries")
     await header("Title").getByRole("button").click()
     await expect(firstTitle).toHaveText("Write quarterly report")
   })

@@ -24,7 +24,7 @@ export interface TaskFilters {
 
 export const DEFAULT_TASK_FILTERS: TaskFilters = {
   search: "",
-  showDone: true,
+  showDone: false,
   priority: null,
   labelIds: [],
 }
@@ -32,7 +32,7 @@ export const DEFAULT_TASK_FILTERS: TaskFilters = {
 export function countActiveFilters(filters: TaskFilters) {
   let count = 0
   if (filters.search.trim()) count += 1
-  if (!filters.showDone) count += 1
+  if (filters.showDone !== DEFAULT_TASK_FILTERS.showDone) count += 1
   if (filters.priority !== null) count += 1
   if (filters.labelIds.length > 0) count += 1
   return count
@@ -144,9 +144,9 @@ export function FiltersPopover({
           <Checkbox
             checked={filters.showDone}
             onCheckedChange={(checked) => onChange({ ...filters, showDone: !!checked })}
-            aria-label="Show done tasks"
+            aria-label="Show completed tasks"
           />
-          Show done tasks
+          Show completed tasks
         </label>
 
         <div className="space-y-1.5">

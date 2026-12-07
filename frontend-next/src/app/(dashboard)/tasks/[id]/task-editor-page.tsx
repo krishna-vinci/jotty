@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
-import { ArrowLeft, Bell, BellOff, CalendarClock, Loader2, Repeat, Save, Tags } from "lucide-react"
+import { ArrowLeft, Bell, BellOff, CalendarClock, Loader2, Repeat, Save, Tags, Trash2 } from "lucide-react"
 
 import { TaskRelationsSection } from "@/components/task-relations"
 import { TaskNotesEditor } from "@/components/tasks/task-notes-editor"
@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { fetchApiClient } from "@/lib/api-client"
+import { deleteTaskWithUndo } from "@/lib/undo"
 import { formatRepeatRule } from "@/lib/task-schedule"
 import { fromDateTimeLocal, formatDateInTimeZone, toDateTimeLocal } from "@/lib/timezone"
 import type { Label, Task, TaskReminder } from "@/lib/types"
@@ -46,6 +47,7 @@ export function TaskEditorPage({ initialTask, projectName }: TaskEditorPageProps
   const [newReminder, setNewReminder] = useState("")
   const [saving, setSaving] = useState(false)
   const [subscriptionSaving, setSubscriptionSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -283,6 +285,18 @@ export function TaskEditorPage({ initialTask, projectName }: TaskEditorPageProps
     }
   }
 
+  const handleDelete = async () => {
+    setDeleting(true)
+    setError(null)
+    try {
+      await deleteTaskWithUndo(task.id, () => router.push(`/tasks/${task.id}`))
+      router.push(task.project_id ? `/projects/${task.project_id}` : "/overview")
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "Failed to delete task")
+      setDeleting(false)
+    }
+  }
+
   const toggleSubscription = async () => {
     setSubscriptionSaving(true)
     setError(null)
@@ -329,6 +343,18 @@ export function TaskEditorPage({ initialTask, projectName }: TaskEditorPageProps
               disabled={subscriptionSaving}
             >
               {subscriptionSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : task.is_subscribed ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Delete task"
+              title="Delete task"
+              onClick={() => void handleDelete()}
+              disabled={deleting}
+              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            >
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
             </Button>
             <Button
               type="button"

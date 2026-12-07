@@ -18,6 +18,9 @@ import { cardId, columnId, dropId } from "./kanban-utils"
 export interface KanbanColumnProps {
   bucket: KanbanBucket
   tasks: Task[]
+  /** Cards left out of a long done column; the full count stays in totalCount. */
+  hiddenCount: number
+  onShowMore: () => void
   totalCount: number
   isOnlyBucket: boolean
   onRename: (title: string) => void
@@ -35,6 +38,8 @@ type HeaderMode = "idle" | "rename" | "limit"
 export function KanbanColumn({
   bucket,
   tasks,
+  hiddenCount,
+  onShowMore,
   totalCount,
   isOnlyBucket,
   onRename,
@@ -176,6 +181,11 @@ export function KanbanColumn({
         className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2"
         style={{ maxHeight: "calc(100vh - 20rem)" }}
       >
+        {hiddenCount > 0 ? (
+          <Button type="button" variant="ghost" size="sm" className="shrink-0 text-muted-foreground" onClick={onShowMore}>
+            Show {hiddenCount} more
+          </Button>
+        ) : null}
         <SortableContext items={tasks.map((task) => cardId(task.id))} strategy={verticalListSortingStrategy}>
           {tasks.map((task) => (
             <SortableKanbanCard key={task.id} task={task} bucketId={bucket.id} onOpen={onOpenTask} onToggleDone={onToggleTask} />
