@@ -3,6 +3,7 @@ import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { chat, providerError, RequestError } from "./chat.mjs";
 
 const agentDir = process.env.PI_CODING_AGENT_DIR || "/pi-agent";
 const selectionPath = join(process.env.PI_DRAFT_STATE_DIR || "/state", "model.json");
@@ -40,25 +41,19 @@ async function saveSelection(model) {
   }
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 256_000) {
   const parts = [];
   let size = 0;
-  for await (const part of request) {
+  const input = limit === 256_000 ? request : request.iterator({ destroyOnReturn: false });
+  for await (const part of input) {
     size += part.length;
-    if (size > 256_000) throw new RequestError(413, "Pi request is too large.");
+    if (size > limit) throw new RequestError(413, "Pi request is too large.");
     parts.push(part);
   }
   try {
     return JSON.parse(Buffer.concat(parts).toString("utf8"));
   } catch {
     throw new RequestError(400, "Invalid Pi request.");
-  }
-}
-
-class RequestError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
   }
 }
 
@@ -84,14 +79,7 @@ async function draft(request) {
   });
   const answer = result.content.filter((block) => block.type === "text").map((block) => block.text).join("").trim();
   if (["error", "aborted", "length"].includes(result.stopReason) || !answer) {
-    const detail = result.errorMessage || "";
-    if (/\b(?:401|403)\b|unauthori[sz]ed|invalid api key/i.test(detail)) {
-      throw new RequestError(502, "The selected Pi provider rejected its credentials.");
-    }
-    if (/\b429\b|rate limit|quota/i.test(detail)) {
-      throw new RequestError(502, "The selected Pi provider has hit a usage limit.");
-    }
-    throw new RequestError(502, "The selected Pi model could not finish drafting.");
+    throw providerError(result.errorMessage || "", "The selected Pi model could not finish drafting.");
   }
   return { answer };
 }
@@ -105,9 +93,12 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/health") {
       send(200, { status: "ok" });
     } else if (request.method === "GET" && request.url === "/models") {
+      const selected = await selectedModel();
+      const models = configuredModels();
       send(200, {
-        model: await selectedModel(),
-        models: configuredModels().map((model) => modelKey(model)),
+        model: selected,
+        models: models.map(modelKey),
+        context_window: models.find((model) => modelKey(model) === selected)?.contextWindow ?? null,
       });
     } else if (request.method === "PUT" && request.url === "/models") {
       const body = await readBody(request);
@@ -119,11 +110,14 @@ const server = createServer(async (request, response) => {
       send(200, { model: body.model });
     } else if (request.method === "POST" && request.url === "/draft") {
       send(200, await draft(request));
+    } else if (request.method === "POST" && request.url === "/chat") {
+      await chat(await readBody(request, 1_000_000), response, runtime, configuredModels());
     } else {
       send(404, { detail: "Not found." });
     }
   } catch (error) {
     if (!(error instanceof RequestError)) console.error("Pi draft service error:", error.name);
+    if (response.destroyed) return;
     send(error instanceof RequestError ? error.status : 502, {
       detail: error instanceof RequestError ? error.message : "Pi drafting service could not complete the request.",
     });

@@ -106,10 +106,6 @@ async def _get_or_create_inbox_project(db: AsyncSession, user_id: int) -> Projec
     return inbox_project
 
 
-async def _get_or_create_current_user_inbox_project(db: AsyncSession, current_user: User) -> Project:
-    return await _get_or_create_inbox_project(db, current_user.id)
-
-
 def literal_search_pattern(query: str) -> str:
     escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
     return f"%{escaped}%"
@@ -199,39 +195,44 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    db_task = await insert_task(db, task, current_user.id)
+    response = await _get_task_response(db_task.id, db, current_user)
+    await db.commit()
+    return response
+
+
+async def insert_task(db: AsyncSession, task: TaskCreate, user_id: int) -> Task:
     try:
         repeat_after, repeat_mode, _ = parse_repeat_rule(task.repeat_rule)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if task.parent_id is not None:
-        await require_relation_task(db, task.parent_id, current_user.id, "write")
+        await require_relation_task(db, task.parent_id, user_id, "write")
 
     if task.project_id is None:
-        inbox_project = await _get_or_create_current_user_inbox_project(db, current_user)
+        inbox_project = await _get_or_create_inbox_project(db, user_id)
         task.project_id = inbox_project.id
     else:
-        await require_project(db, task.project_id, current_user.id, "write")
+        await require_project(db, task.project_id, user_id, "write")
 
     task_data = task.model_dump(exclude={"repeat_rule", "reminders", "parent_id"})
     task_data["repeat_after"] = repeat_after
     if repeat_mode is not None:
         task_data["repeat_mode"] = repeat_mode
 
-    db_task = Task(**task_data, owner_id=current_user.id)
+    db_task = Task(**task_data, owner_id=user_id)
     db_task.reminders = [TaskReminder(**reminder.model_dump()) for reminder in task.reminders]
     project = await lock_project(db, db_task.project_id)
     await place_in_default(db, db_task, project)
     db.add(db_task)
     await db.flush()
-    record_event(db, db_task, current_user.id, "created", {})
+    record_event(db, db_task, user_id, "created", {})
     if task.parent_id is not None:
         await add_task_relation(
-            db, db_task.id, task.parent_id, "parent", current_user.id, other_permission="write",
+            db, db_task.id, task.parent_id, "parent", user_id, other_permission="write",
         )
-    response = await _get_task_response(db_task.id, db, current_user)
-    await db.commit()
-    return response
+    return db_task
 
 
 def _parse_if_unmodified_since(value: str) -> datetime:
@@ -663,9 +664,8 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_project = Project(**project.model_dump(), owner_id=current_user.id)
-    db.add(db_project)
     try:
+        db_project = await insert_project(db, project, current_user.id)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -673,6 +673,13 @@ async def create_project(
             status_code=409, detail="Project name already exists"
         ) from exc
     await db.refresh(db_project)
+    return db_project
+
+
+async def insert_project(db: AsyncSession, project: ProjectCreate, user_id: int) -> Project:
+    db_project = Project(**project.model_dump(), owner_id=user_id)
+    db.add(db_project)
+    await db.flush()
     return db_project
 
 
@@ -1024,15 +1031,8 @@ async def ingest_voice(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
 ):
-    if not file:
-        raise HTTPException(status_code=400, detail="No file uploaded")
-
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Empty file")
-
+    transcribed_text = await transcribe_upload(file)
     try:
-        transcribed_text = await transcribe_audio(content, file.filename)
         if not transcribed_text:
             return DraftResponse(
                 tasks=[], summary="No text transcribed from the audio."
@@ -1047,5 +1047,19 @@ async def ingest_voice(
             draft_response.summary = f"Transcribed: '{transcribed_text}'"
         return draft_response
 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+async def transcribe_upload(file: UploadFile) -> str:
+    if not file:
+        raise HTTPException(status_code=400, detail="No file uploaded")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty file")
+
+    try:
+        return await transcribe_audio(content, file.filename)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

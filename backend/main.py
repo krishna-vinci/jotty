@@ -121,6 +121,7 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 from backend.api import router as api_router
 from backend.routers.auth import router as auth_router
+from backend.routers.chat import router as chat_router
 from backend.routers.draft_models import router as draft_models_router
 from backend.routers.filters import router as filters_router
 from backend.routers.notifications import router as notifications_router
@@ -138,6 +139,7 @@ from backend.external_api import external_app
 
 app.include_router(api_router, prefix="/v1")
 app.include_router(auth_router, prefix="/v1")
+app.include_router(chat_router, prefix="/v1")
 app.include_router(draft_models_router, prefix="/v1")
 app.include_router(filters_router, prefix="/v1")
 app.include_router(notifications_router, prefix="/v1")

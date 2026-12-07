@@ -12,7 +12,7 @@ from backend.schemas import TaskStatus
 POSITION_STEP = 1024
 
 
-async def _lock_projects(db: AsyncSession, *project_ids: int | None) -> dict[int, Project]:
+async def lock_projects(db: AsyncSession, *project_ids: int | None) -> dict[int, Project]:
     ids = {project_id for project_id in project_ids if project_id is not None}
     if not ids:
         return {}
@@ -25,7 +25,7 @@ async def _lock_projects(db: AsyncSession, *project_ids: int | None) -> dict[int
 
 
 async def lock_project(db: AsyncSession, project_id: int) -> Project:
-    projects = await _lock_projects(db, project_id)
+    projects = await lock_projects(db, project_id)
     if project_id not in projects:
         raise HTTPException(status_code=404, detail="Project not found")
     return projects[project_id]
@@ -41,7 +41,7 @@ async def lock_task_projects(
         # Board writes lock the project before changing tasks. Release the locks
         # and retry if another request moved this task before we acquired them.
         async with db.begin_nested() as savepoint:
-            projects = await _lock_projects(db, project_id, destination_id)
+            projects = await lock_projects(db, project_id, destination_id)
             current_task = await db.scalar(
                 select(Task).where(Task.id == task_id, access).with_for_update(key_share=True)
                 .execution_options(populate_existing=True)

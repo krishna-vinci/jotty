@@ -1,0 +1,40 @@
+{
+  "role": "assistant",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "Look up the user's overdue tasks."
+    },
+    {
+      "type": "text",
+      "text": "Checking."
+    },
+    {
+      "type": "toolCall",
+      "id": "call_1",
+      "name": "find_tasks",
+      "arguments": {
+        "due": "overdue"
+      }
+    }
+  ],
+  "api": "faux",
+  "provider": "fake",
+  "model": "fixture-model",
+  "usage": {
+    "input": 46,
+    "output": 18,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "totalTokens": 64,
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 0
+    }
+  },
+  "stopReason": "toolUse",
+  "timestamp": 1796600001000
+}

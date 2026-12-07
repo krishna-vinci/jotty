@@ -1,3 +1,4 @@
+import anyio
 import httpx
 
 from backend.config import settings
@@ -49,3 +50,25 @@ async def draft_with_pi(system: str, prompt: str) -> str | None:
     if "answer" not in data or (answer is not None and not isinstance(answer, str)):
         raise PiDraftError(502, "Pi returned an invalid drafting response.")
     return answer
+
+
+async def stream_chat(payload: bytes):
+    """Yield the Pi NDJSON stream and close the upstream connection on cancellation."""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(112, connect=3))
+    try:
+        async with client.stream(
+            "POST", f"{settings.PI_DRAFT_URL.rstrip('/')}/chat", content=payload,
+            headers={"Content-Type": "application/json"},
+        ) as response:
+            if response.is_error:
+                await response.aread()
+                data = response.json()
+                detail = data.get("detail") if isinstance(data, dict) else None
+                raise PiDraftError(response.status_code, detail or "The Pi chat request failed.")
+            async for line in response.aiter_lines():
+                yield line
+    except (httpx.HTTPError, ValueError):
+        raise PiDraftError(502, "Jotty could not reach the Pi chat service.") from None
+    finally:
+        with anyio.CancelScope(shield=True):
+            await client.aclose()

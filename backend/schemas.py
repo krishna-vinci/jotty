@@ -6,6 +6,7 @@ from pydantic import (
 from typing import Annotated, Any, List, Literal, Optional
 from datetime import date, datetime, timezone
 from enum import Enum
+from uuid import UUID
 
 
 class TaskStatus(str, Enum):
@@ -886,3 +887,115 @@ class ProjectSharesResponse(BaseModel):
     users: List[ProjectUserShareResponse] = Field(default_factory=list)
     teams: List[ProjectTeamShareResponse] = Field(default_factory=list)
     
+
+
+class ChatTurnRequest(BaseModel):
+    turn_id: UUID
+    text: str = Field(min_length=1, max_length=8000)
+    project_id: Annotated[StrictInt, Field(gt=0, le=2_147_483_647)] | None = None
+
+    @field_validator("text")
+    @classmethod
+    def nonblank_text(cls, value: str) -> str:
+        if not value.strip() or "\x00" in value:
+            raise ValueError("Message must contain text")
+        return value
+
+
+class ChatSelection(BaseModel):
+    selected: list[str] = Field(min_length=1, max_length=20)
+
+    @field_validator("selected")
+    @classmethod
+    def unique_keys(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("Row keys must be unique")
+        return value
+
+
+class ChatStatus(BaseModel):
+    state: Literal["disabled", "no_model", "unavailable", "ready"]
+    model: str | None
+    is_admin: bool
+
+
+class ChatConversationSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    updated_at: datetime
+
+
+class ChatTaskCitation(BaseModel):
+    id: int | None
+    content: str
+
+
+class ChatNewProject(BaseModel):
+    name: str
+
+
+class ChatChange(BaseModel):
+    field: Literal["title", "description", "project", "due_date", "priority",
+                   "status", "labels", "reminders", "repeat_rule", "parent"]
+    before: Any
+    after: Any
+
+
+class ChatProposalRow(BaseModel):
+    key: str
+    parent_key: str | None
+    kind: Literal["create", "update", "delete"]
+    task_id: int | None
+    title: str
+    project_name: str | None
+    in_new_project: bool
+    available: bool
+    changes: list[ChatChange]
+    warning: str | None
+
+
+class ChatReceiptTask(BaseModel):
+    key: str
+    id: int
+    content: str
+    deleted: bool
+
+
+class ChatReceipt(BaseModel):
+    project_id: int | None
+    tasks: list[ChatReceiptTask]
+
+
+class ChatProposalResponse(BaseModel):
+    id: int
+    status: Literal["pending", "applied", "dismissed", "needs_review", "superseded"]
+    summary: str
+    new_project: ChatNewProject | None
+    rows: list[ChatProposalRow]
+    result: ChatReceipt | None
+    error: str | None
+
+
+class ChatMessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    turn_id: UUID
+    role: Literal["user", "assistant"]
+    text: str
+    status: Literal["running", "done", "stopped", "error"]
+    error: str | None
+    tasks: list[ChatTaskCitation]
+    proposal: ChatProposalResponse | None
+    created_at: datetime
+
+
+class ChatConversationResponse(ChatConversationSummary):
+    running: bool
+    messages: list[ChatMessageResponse]
+
+
+class ChatTranscription(BaseModel):
+    text: str

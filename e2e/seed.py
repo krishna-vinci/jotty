@@ -24,6 +24,7 @@ OTHER = os.environ.get("E2E_OTHER_USERNAME", "e2e-other")
 OTHER_PASSWORD = os.environ.get("E2E_OTHER_PASSWORD", "e2e-other-pass-1")
 API = "http://127.0.0.1:8000/v1"
 DATA_TABLES = (
+    "chat_conversations", "chat_messages", "chat_proposals",
     "tasks", "projects", "kanban_buckets", "labels", "saved_filters", "teams",
     "notification_events", "web_push_subscriptions", "telegram_link_tokens",
     "user_backup_snapshots", "integration_tokens", "user_totp",

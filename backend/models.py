@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     Index,
     UniqueConstraint,
+    Uuid,
     func,
 )
 from sqlalchemy.orm import relationship, declarative_base
@@ -594,3 +595,49 @@ class UserBackupSnapshot(Base):
     data = Column(JSON, nullable=False)
 
     user = relationship("User")
+
+
+class ChatConversation(Base):
+    __tablename__ = "chat_conversations"
+    __table_args__ = (Index("ix_chat_conversations_user_updated", "user_id", "updated_at"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(100), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "turn_id", "role", name="uq_chat_messages_turn_role"),
+        Index("ix_chat_messages_conversation_id", "conversation_id", "id"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(Integer, ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False)
+    turn_id = Column(Uuid, nullable=False)
+    role = Column(String(9), nullable=False)
+    text = Column(Text, nullable=False)
+    status = Column(String(7), nullable=False)
+    error = Column(Text)
+    project_id = Column(Integer)
+    response_model = Column(JSON)
+    task_ids = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ChatProposal(Base):
+    __tablename__ = "chat_proposals"
+    __table_args__ = (Index("ix_chat_proposals_conversation_id", "conversation_id"),)
+
+    id = Column(Integer, primary_key=True)
+    conversation_id = Column(Integer, ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False)
+    message_id = Column(Integer, ForeignKey("chat_messages.id", ondelete="CASCADE"), nullable=False, unique=True)
+    status = Column(String(12), nullable=False)
+    summary = Column(Text, nullable=False)
+    new_project = Column(JSON)
+    rows = Column(JSON, nullable=False)
+    selected = Column(JSON)
+    result = Column(JSON)
+    error_key = Column(String(16))
