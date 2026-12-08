@@ -1,6 +1,18 @@
 # Jotty
 
-Jotty is a full-stack, self-hosted task manager built for fast capture, structured planning, and local-first deployment. It combines a modern Next.js interface with a FastAPI backend, PostgreSQL persistence, AI-assisted task ingestion, and Docker-based development.
+Jotty is a full-stack, self-hosted task manager built for fast capture, structured planning, and local-first deployment. It combines a modern Next.js interface with a FastAPI backend, PostgreSQL persistence, an AI assistant, a Telegram bot, and Docker-based deployment.
+
+![Overview](docs/screenshots/overview.png)
+
+| Kanban | Gantt |
+| --- | --- |
+| ![Kanban board](docs/screenshots/kanban.png) | ![Gantt chart](docs/screenshots/gantt.png) |
+
+| Assistant | Mobile |
+| --- | --- |
+| ![Assistant proposing a project plan](docs/screenshots/assistant.png) | <img src="docs/screenshots/mobile.png" alt="Overview on a phone" width="260"> |
+
+Screenshots use demo data and a scripted assistant reply.
 
 ## Tech Stack
 
@@ -27,12 +39,24 @@ Jotty is a full-stack, self-hosted task manager built for fast capture, structur
 - due dates, start dates, end dates, and recurring task rules
 - labels, favorites, and project-based organization
 - inbox-style flow for tasks without a project
+- list, table, Gantt, and Kanban project views
+- subtasks and task relations, saved filters, and a command palette
+- bulk actions, undo, trash, and per-task activity
+- completed tasks folded away from active work
 
 ### AI-assisted input
 
 - text-to-task draft generation
 - voice-to-task ingestion flow
 - draft review before saving tasks to the main list
+- Assistant chat that answers questions about your tasks and proposes changes; nothing is saved until you select Apply
+
+### Reminders and Telegram
+
+- browser push reminders, opt-in per device
+- Telegram bot setup from Settings, with no public webhook needed
+- daily digest, quiet hours, and Done / Snooze / Tomorrow buttons on reminders
+- `/today` and `/add` commands, plus text and voice messages to the Assistant
 
 ### Account and security
 
@@ -44,6 +68,8 @@ Jotty is a full-stack, self-hosted task manager built for fast capture, structur
 ### Data portability
 
 - export and backup actions from settings
+- scheduled PostgreSQL backups with a restore script
+- personal-token API and an optional MCP server for AI agents
 - Docker-based local development and self-hosted deployment path
 
 ## Architecture
@@ -51,6 +77,8 @@ Jotty is a full-stack, self-hosted task manager built for fast capture, structur
 ```text
 frontend-next/   Next.js application (App Router, TypeScript, shadcn/ui)
 backend/         FastAPI app, routers, services, models, Alembic migrations
+mcp_server/      Optional Go MCP server
+e2e/             Fixtures and fake services for the Playwright suite
 docker-compose.yml
 docker-compose.dev.yml
 .env.example
@@ -100,7 +128,7 @@ Recreate the backend after switching providers with
 `docker compose up -d --no-deps backend`. The `OPENAI_*` settings separately
 control how Jotty turns a transcript into editable task drafts.
 
-### Optional Pi SDK task drafting
+### Optional Pi SDK for task drafting and the Assistant
 
 To pick a drafting model in **Settings → Models**, set `PI_DRAFT_URL=http://pi-draft:8787`
 and `PI_AGENT_DIR` to the absolute path of your private Pi agent directory in the

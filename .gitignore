@@ -67,6 +67,7 @@ logs/
 !/docs/mcp.md
 !/docs/external-api.md
 !/docs/notifications.md
+!/docs/screenshots/
 !/docs/superpowers/
 /docs/superpowers/*
 !/docs/superpowers/specs/

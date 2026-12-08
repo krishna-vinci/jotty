@@ -163,3 +163,10 @@ What changed:
 Verified: all backend suites (183 tests), MCP Go tests, Playwright suite, Telegram specs repeated 3 times, migration up/down/up on a throwaway copy of real data with identical tasks, reminders, projects and links.
 Released 2026-12-08 at `3b32eb1`. Existing data identical before and after; the bot connected with the env token and its old webhook was removed.
 Open: two-way messages and voice notes not yet tried with real Telegram. First start removes the bot's old webhook, so a rollback must register it again in the old settings page.
+
+## 2026-12-08 - README refresh with screenshots
+
+What changed: README covers the project views, Assistant, Telegram, backups and MCP, with five screenshots in `docs/screenshots/`. `.gitignore` allows that folder.
+
+Verified: screenshots come from the isolated e2e stack with demo data and a scripted assistant reply. No real user data.
+Open: on narrow phones, long project and label names squeeze task titles and a label can overlap the edit button. The old OpenAI key is still in git history.
