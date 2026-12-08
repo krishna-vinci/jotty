@@ -147,7 +147,7 @@ What changed:
 
 Verified: chat backend tests 27, existing kanban, robustness and permissions suites 66, Pi adapter tests 4, full Playwright suite, migration up/down/up on a throwaway copy of real data with identical task data.
 Released 2026-12-08 at `181b2d3`, migration `f1a2b3c4d5e6`; all existing tables identical before and after. One read-only question to the real model answered correctly in 8 seconds.
-Open: proposals with the real model and voice dictation in chat not yet tried. Paragraph break between model calls in one answer is fixed after the release and not live.
+Open: proposals with the real model and voice dictation in chat not yet tried. The paragraph break between model calls was fixed after this release and went live with the Telegram release.
 
 ## 2026-12-08 - Telegram setup in Settings, daily digest, two-way bot
 
@@ -161,4 +161,5 @@ What changed:
 - E2E stack gains `e2e/fake-telegram.mjs`.
 
 Verified: all backend suites (183 tests), MCP Go tests, Playwright suite, Telegram specs repeated 3 times, migration up/down/up on a throwaway copy of real data with identical tasks, reminders, projects and links.
-Open: not tried against the real Telegram API; voice notes tested with fakes only; not live. First start removes the bot's old webhook, so a rollback must register it again in the old settings page.
+Released 2026-12-08 at `3b32eb1`. Existing data identical before and after; the bot connected with the env token and its old webhook was removed.
+Open: two-way messages and voice notes not yet tried with real Telegram. First start removes the bot's old webhook, so a rollback must register it again in the old settings page.
