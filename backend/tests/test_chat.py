@@ -224,6 +224,8 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[0]["assistant_message"]["status"], "running")
         final = events[-1]["message"]
         self.assertEqual([task["id"] for task in final["tasks"]], [two["id"], one["id"]])
+        self.assertTrue(final["text"].startswith("Checking. \n\n[Dentist]"))
+        self.assertEqual("".join(event["delta"] for event in events if event["type"] == "text"), final["text"])
         self.assertIn("Asia/Kolkata", self.calls[0]["system"])
         self.assertIn("Empty project", self.calls[0]["system"])
         self.assertNotIn('"name":"Private"', self.calls[0]["system"])

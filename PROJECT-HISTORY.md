@@ -146,4 +146,5 @@ What changed:
 - E2E stack gains `e2e/fake-pi.mjs`, a scripted model.
 
 Verified: chat backend tests 27, existing kanban, robustness and permissions suites 66, Pi adapter tests 4, full Playwright suite, migration up/down/up on a throwaway copy of real data with identical task data.
-Open: not yet tried with the real configured model; not live.
+Released 2026-12-08 at `181b2d3`, migration `f1a2b3c4d5e6`; all existing tables identical before and after. One read-only question to the real model answered correctly in 8 seconds.
+Open: proposals with the real model and voice dictation in chat not yet tried. Paragraph break between model calls in one answer is fixed after the release and not live.

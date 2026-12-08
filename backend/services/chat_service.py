@@ -421,12 +421,17 @@ async def run_turn(turn, first_message):
                 payload = request_payload(model, system, history, current)
                 assistant = None
                 streamed = False
+                # Text from a later model call starts its own paragraph.
+                gap = "\n\n" if turn.text else ""
                 async with aclosing(stream_chat(json_text(payload).encode("utf-8"))) as lines:
                     async for line in lines:
                         event = parse_pi_line(line)
                         if event.get("type") == "text" and isinstance(event.get("delta"), str):
-                            streamed = streamed or bool(event["delta"])
-                            delta = display_delta(event["delta"], turn.text)
+                            if not event["delta"]:
+                                continue
+                            streamed = True
+                            delta = display_delta(gap + event["delta"], turn.text)
+                            gap = ""
                             if delta:
                                 turn.text += delta
                                 yield {"type": "text", "delta": delta}
@@ -442,7 +447,7 @@ async def run_turn(turn, first_message):
                 if not streamed:
                     delta = "".join(block["text"] for block in assistant["content"]
                                     if block.get("type") == "text" and isinstance(block.get("text"), str))
-                    delta = display_delta(delta, turn.text)
+                    delta = display_delta(gap + delta, turn.text) if delta else ""
                     if delta:
                         turn.text += delta
                         yield {"type": "text", "delta": delta}
