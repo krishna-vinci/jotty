@@ -49,10 +49,9 @@ the corresponding `/v1` endpoints documented in the backend's `/docs`.
 - Project owners and direct/team shares determine read/write/admin access.
   Team owners and team administrators manage membership. Task assignment by
   itself does not grant access. Personal labels remain private to their owner.
-- Registration, password/TOTP setup, Telegram linking and test messages,
-  webhook administration, and inbound webhooks are deliberately excluded.
-- Telegram preference responses omit the webhook URL, which contains a setup
-  secret. API tokens may read and change preferences, but cannot link accounts.
+- API tokens may read link status and read or change Telegram preferences,
+  including the daily digest time. Telegram bot setup, linking, and sending
+  messages require a browser session, as do registration and password/TOTP setup.
 - Ingestion returns drafts without saving them; it can invoke configured paid
   AI services and requires write operations enabled.
 - Task lists currently return all matching tasks. Native filters are project_id

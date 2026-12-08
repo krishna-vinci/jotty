@@ -141,6 +141,9 @@ func call(ctx context.Context, c *jotty.Client, op Operation, args map[string]an
 			return nil, fmt.Errorf("invalid preference response")
 		}
 		for _, key := range op.BodyFields {
+			if key == "digest_time" {
+				continue
+			}
 			if _, supplied := body[key]; !supplied {
 				if value, exists := values[key]; exists {
 					body[key] = value
@@ -164,11 +167,6 @@ func call(ctx context.Context, c *jotty.Client, op Operation, args map[string]an
 	}
 	if op.Name == "list_tasks" {
 		return paginateTasks(result, args)
-	}
-	if op.Name == "get_notification_preferences" || op.Name == "update_notification_preferences" {
-		if values, ok := result.(map[string]any); ok {
-			delete(values, "webhook_url")
-		}
 	}
 	return result, nil
 }

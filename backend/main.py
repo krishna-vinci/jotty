@@ -12,6 +12,7 @@ from backend.db import engine, async_session
 from backend.models import Base, Project, User
 from backend.services.auth_service import hash_password, verify_password
 from backend.services.notification_service import notification_worker
+from backend.services.telegram_bot import poller
 
 
 @asynccontextmanager
@@ -87,16 +88,15 @@ async def lifespan(app: FastAPI):
             await session.commit()
             print("Inbox project ensured.")
 
-    worker_task = asyncio.create_task(notification_worker(async_session))
+    workers = [asyncio.create_task(notification_worker(async_session)),
+               asyncio.create_task(poller.run(async_session))]
 
     try:
         yield
     finally:
-        worker_task.cancel()
-        try:
-            await worker_task
-        except asyncio.CancelledError:
-            pass
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
         print("FastAPI shutting down...")
 
 
@@ -125,7 +125,6 @@ from backend.routers.chat import router as chat_router
 from backend.routers.draft_models import router as draft_models_router
 from backend.routers.filters import router as filters_router
 from backend.routers.notifications import router as notifications_router
-from backend.routers.notifications import webhook_router as notifications_webhook_router
 from backend.routers.notifications_feed import router as notifications_feed_router
 from backend.routers.totp import router as totp_router
 from backend.routers.export import router as export_router
@@ -144,7 +143,6 @@ app.include_router(draft_models_router, prefix="/v1")
 app.include_router(filters_router, prefix="/v1")
 app.include_router(notifications_router, prefix="/v1")
 app.include_router(notifications_feed_router, prefix="/v1")
-app.include_router(notifications_webhook_router, prefix="/v1")
 app.include_router(totp_router, prefix="/v1")
 app.include_router(export_router, prefix="/v1")
 app.include_router(integrations_router, prefix="/v1")

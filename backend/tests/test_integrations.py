@@ -147,7 +147,7 @@ class IntegrationAPITest(unittest.IsolatedAsyncioTestCase):
         for token_value in [None, "jty_invalid", "jty_" + "a" * 43]:
             response = await self.client.get("/api/external/tasks", headers=self.bearer(token_value) if token_value else {})
             self.assertEqual(response.status_code, 401)
-        for path in ["/auth/login", "/auth/me", "/integrations/settings", "/integrations/tokens", "/notifications/telegram/link-token", "/notifications/telegram/webhook/register"]:
+        for path in ["/auth/login", "/auth/me", "/integrations/settings", "/integrations/tokens", "/notifications/telegram/link-token", "/notifications/telegram/bot"]:
             response = await self.client.post("/api/external" + path, headers=self.bearer(token), json={})
             self.assertEqual(response.status_code, 404, path)
         partial = create_jwt(self.owner.id, self.owner.username, extra_claims={"totp_pending": True})
@@ -210,19 +210,21 @@ class IntegrationAPITest(unittest.IsolatedAsyncioTestCase):
         response = await self.client.delete(f"/api/external/tasks/{task_id}", headers=headers)
         self.assertEqual(response.status_code, 200, response.text)
 
-    async def test_notification_secret_omitted_and_ingestion_no_live_ai(self):
+    async def test_notification_status_and_ingestion_no_live_ai(self):
         token = (await self.create_token())["token"]
         await self.settings(is_enabled=True, write_enabled=True)
         headers = self.bearer(token)
-        with patch("backend.routers.notifications.build_telegram_webhook_url", return_value="https://example.test/webhooks/telegram/secret-value"):
-            response = await self.client.get("/api/external/notifications/telegram", headers=headers)
-            self.assertEqual(response.status_code, 200)
-            self.assertNotIn("webhook_url", response.json())
-            self.assertNotIn("secret-value", response.text)
-            response = await self.client.patch("/api/external/notifications/telegram", headers=headers, json={"notifications_enabled": False, "reminder_notifications": True, "subscription_notifications": True, "daily_digest_enabled": False})
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertFalse(response.json()["notifications_enabled"])
-            self.assertNotIn("webhook_url", response.json())
+        response = await self.client.get("/api/external/notifications/telegram", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("token", response.json())
+        self.assertEqual(response.json()["digest_time"], "08:00")
+        response = await self.client.patch("/api/external/notifications/telegram", headers=headers, json={
+            "notifications_enabled": False, "reminder_notifications": True, "daily_digest_enabled": False,
+            "digest_time": "10:30",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["notifications_enabled"])
+        self.assertEqual(response.json()["digest_time"], "10:30")
         with patch("backend.api.parse_brain_dump", new=AsyncMock(return_value={"tasks": []})) as parser:
             response = await self.client.post("/api/external/ingest/text", headers=headers, json={"text": "Draft only"})
             self.assertEqual(response.status_code, 200, response.text)

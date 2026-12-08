@@ -28,7 +28,8 @@ each file (or test, for mutating specs) re-seeds through `e2e/support/seed.ts`.
 - Ports default to 8941 (backend) and 8942 (frontend); override with `E2E_BACKEND_PORT` and
   `E2E_FRONTEND_PORT`. The suite refuses to run against 8911 or 8922.
 - The seed refuses to run unless the backend sees the `jotty_e2e` database and `E2E_STACK=1`.
-- No LLM, speech-to-text, Telegram or Web Push configuration: AI Magic and brain dump are only
+- Telegram talks to `e2e/fake-telegram.mjs` (service `fake-telegram`, `TELEGRAM_API_URL`), never the real API. Its test controls are published on `127.0.0.1:8943` only (`E2E_TELEGRAM_PORT`). The one valid token is `123456:E2E-valid-token`; the bot is `@jotty_e2e_bot`.
+- No LLM, speech-to-text or Web Push configuration: AI Magic and brain dump are only
   checked for presence and disabled state.
 
 ## Seeded data
@@ -44,4 +45,4 @@ each file (or test, for mutating specs) re-seeds through `e2e/support/seed.ts`.
 
 `ui-basics`, `views`, `filters`, `completed`, `task-delete`, `bulk-undo-trash`, `activity`, `palette-bell`, `project-menu`,
 `offline` (needs the production service worker), `isolation`, `mobile` (mobile project only, 375x812),
-and `relations`, and `chat` (needs the fake Pi service).
+and `relations`, `chat` (needs the fake Pi service), and `telegram` (needs the fake Telegram and Pi services; the administrator `e2e-admin` / `e2e-admin-pass-1` connects the bot, and each test removes it again).

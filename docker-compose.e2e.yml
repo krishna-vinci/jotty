@@ -1,6 +1,7 @@
 # Isolated stack for the Playwright suite. Own compose project, own network,
-# own throwaway database on tmpfs. Dummy credentials only; no live LLM, STT,
-# Telegram or Web Push configuration. Never shares anything with the live stack.
+# own throwaway database on tmpfs. Dummy credentials only; no live LLM, STT or
+# Web Push configuration. Telegram is a local fake (fake-telegram), never the real
+# API. Never shares anything with the live stack.
 #
 #   docker compose -p jotty-e2e -f docker-compose.e2e.yml up -d --build --wait
 
@@ -34,6 +35,21 @@ services:
       retries: 20
     networks: [e2e]
 
+  fake-telegram:
+    image: node:22-alpine
+    command: ["node", "/app/fake-telegram.mjs"]
+    volumes:
+      - ./e2e/fake-telegram.mjs:/app/fake-telegram.mjs:ro
+    ports:
+      # Only for the specs (test controls). Never exposed beyond this machine.
+      - "127.0.0.1:${E2E_TELEGRAM_PORT:-8943}:8788"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [e2e]
+
   backend:
     build: ./backend
     ports:
@@ -48,7 +64,6 @@ services:
       ADMIN_EMAIL: e2e-admin@e2e.invalid
       ADMIN_PASSWORD: e2e-admin-pass-1
       PUBLIC_URL: http://localhost:${E2E_FRONTEND_PORT:-8942}
-      WEBHOOK_PUBLIC_URL: ""
       E2E_OWNER_USERNAME: ${E2E_OWNER_USERNAME:-e2e-owner}
       E2E_OWNER_PASSWORD: ${E2E_OWNER_PASSWORD:-e2e-owner-pass-1}
       E2E_OTHER_USERNAME: ${E2E_OTHER_USERNAME:-e2e-other}
@@ -60,8 +75,8 @@ services:
       VLM_RUN_API_KEY: ""
       PI_DRAFT_URL: http://fake-pi:8787
       TELEGRAM_BOT_TOKEN: ""
-      TELEGRAM_BOT_USERNAME: ""
-      TELEGRAM_WEBHOOK_SECRET: ""
+      TELEGRAM_API_URL: http://fake-telegram:8788
+      NOTIFICATION_SCAN_INTERVAL_SECONDS: "15"
       WEB_PUSH_VAPID_PUBLIC_KEY: ""
       WEB_PUSH_VAPID_PRIVATE_KEY: ""
       WEB_PUSH_SUBJECT: ""
@@ -71,6 +86,8 @@ services:
       db:
         condition: service_healthy
       fake-pi:
+        condition: service_healthy
+      fake-telegram:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]

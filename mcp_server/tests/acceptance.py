@@ -95,7 +95,7 @@ assert call("parse_task_text", text="Tomorrow plan a review")["tasks"] == []
 assert call("parse_task_voice", audio_base64=base64.b64encode(b"fixture").decode(),
             filename="note.wav", mime_type="audio/wav")["tasks"] == []
 preferences = call("get_notification_preferences")
-assert "webhook_url" not in preferences
+assert len(preferences["digest_time"]) == 5
 assert call("update_notification_preferences", notifications_enabled=False)["notifications_enabled"] is False
 
 assert call("export_data")["projects"]

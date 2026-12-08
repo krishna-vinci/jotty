@@ -1664,7 +1664,7 @@
     "method": "GET",
     "path": "/notifications/telegram",
     "layer": 1,
-    "description": "Read your Telegram notification preferences and link status. Does not reveal webhook secrets.",
+    "description": "Read your Telegram notification preferences and link status.",
     "parameters": [],
     "body_fields": [],
     "schema": {
@@ -1685,6 +1685,7 @@
       "reminder_notifications",
       "subscription_notifications",
       "daily_digest_enabled",
+      "digest_time",
       "quiet_hours_start",
       "quiet_hours_end"
     ],
@@ -1706,6 +1707,10 @@
         "daily_digest_enabled": {
           "type": "boolean",
           "title": "Daily Digest Enabled"
+        },
+        "digest_time": {
+          "type": "string",
+          "title": "Digest Time"
         },
         "quiet_hours_start": {
           "anyOf": [

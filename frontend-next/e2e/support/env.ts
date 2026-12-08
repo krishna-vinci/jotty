@@ -19,7 +19,10 @@ export function assertIsolatedStack() {
   }
 }
 
-export type UserKey = "owner" | "other"
+export const TELEGRAM_PORT = process.env.E2E_TELEGRAM_PORT || "8943"
+export const TELEGRAM_URL = `http://127.0.0.1:${TELEGRAM_PORT}`
+
+export type UserKey = "owner" | "other" | "admin"
 
 // Throwaway credentials. They match e2e/.env.e2e.example and docker-compose.e2e.yml.
 export const USERS: Record<UserKey, { username: string; password: string }> = {
@@ -31,6 +34,8 @@ export const USERS: Record<UserKey, { username: string; password: string }> = {
     username: process.env.E2E_OTHER_USERNAME || "e2e-other",
     password: process.env.E2E_OTHER_PASSWORD || "e2e-other-pass-1",
   },
+  // The instance administrator created by the backend from ADMIN_* in docker-compose.e2e.yml.
+  admin: { username: "e2e-admin", password: "e2e-admin-pass-1" },
 }
 
 export const AUTH_DIR = path.resolve(__dirname, "../.auth")

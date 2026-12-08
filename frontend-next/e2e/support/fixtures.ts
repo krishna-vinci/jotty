@@ -26,9 +26,14 @@ export function seededFile(options: { each?: boolean } = {}): () => SeedData {
   }
 }
 
-export const test = base.extend<{ ownerApi: Api }>({
+export const test = base.extend<{ ownerApi: Api; adminApi: Api }>({
   ownerApi: async ({}, provide) => {
     const api = await Api.as("owner")
+    await provide(api)
+    await api.dispose()
+  },
+  adminApi: async ({}, provide) => {
+    const api = await Api.as("admin")
     await provide(api)
     await api.dispose()
   },

@@ -186,5 +186,6 @@ provides 43 tools over stdio or authenticated HTTP. See
 
 Web Push reminders are available in Settings > Notifications, with opt-in per
 browser/device, a test action, and direct task links. Configure persistent VAPID
-keys and use trusted HTTPS (or localhost for development). Telegram remains an
-independent optional channel. See [notification setup](docs/notifications.md).
+keys and use trusted HTTPS (or localhost for development). Admins can connect a
+Telegram bot in Settings > Notifications for actionable reminders, daily digests,
+and Assistant conversations. See [notification setup](docs/notifications.md).

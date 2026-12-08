@@ -2,7 +2,6 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 
-import httpx
 from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
@@ -15,10 +14,16 @@ from backend.models import (
     WebPushSubscription,
     Task,
     TaskReminder,
+    TelegramBot,
     User,
 )
 
+from backend.services.chat_tools import local_time
 from backend.services.task_events import purge_expired_trash
+from backend.services.telegram_client import (
+    MAX_MESSAGE_UNITS, TelegramClient, TelegramError, clip_text, resolve_token, send_telegram_message,
+)
+from backend.services.telegram_digest import process_daily_digests, quiet_hours_until, user_zone
 from backend.services.web_push_service import WebPushSendError, send_web_push, web_push_configured
 
 logger = logging.getLogger(__name__)
@@ -26,72 +31,15 @@ NOTIFICATION_WORKER_LOCK_ID = 734284011
 MAX_DELIVERY_ATTEMPTS = 3
 
 
-def get_webhook_public_base_url() -> str | None:
-    return settings.WEBHOOK_PUBLIC_URL or settings.PUBLIC_URL
-
-
-def build_telegram_webhook_url() -> str | None:
-    base_url = get_webhook_public_base_url()
-    if not base_url or not settings.TELEGRAM_WEBHOOK_SECRET:
-        return None
-    base = base_url.rstrip("/")
-    return f"{base}/api/v1/webhooks/telegram/{settings.TELEGRAM_WEBHOOK_SECRET}"
-
-
-def build_telegram_start_link(link_code: str) -> str | None:
-    if not settings.TELEGRAM_BOT_USERNAME:
-        return None
-    username = settings.TELEGRAM_BOT_USERNAME.lstrip("@")
-    return f"https://t.me/{username}?start={link_code}"
-
-
-async def _post_telegram(method: str, payload: dict) -> dict:
-    bot_token = settings.TELEGRAM_BOT_TOKEN
-    if not bot_token:
-        raise RuntimeError("Telegram bot token is not configured")
-
-    url = f"https://api.telegram.org/bot{bot_token}/{method}"
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.post(url, json=payload)
-        response.raise_for_status()
-        data = response.json()
-        if not data.get("ok"):
-            raise RuntimeError(data.get("description") or "Telegram API request failed")
-        return data
-
-
-async def send_telegram_message(
-    chat_id: str, text: str, reply_markup: dict | None = None
-) -> None:
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "disable_web_page_preview": True,
-    }
-    if reply_markup is not None:
-        payload["reply_markup"] = reply_markup
-    await _post_telegram("sendMessage", payload)
-
-
-async def set_telegram_webhook() -> str:
-    webhook_url = build_telegram_webhook_url()
-    if not webhook_url:
-        raise RuntimeError(
-            "WEBHOOK_PUBLIC_URL (or PUBLIC_URL) and TELEGRAM_WEBHOOK_SECRET must be configured"
-        )
-
-    await _post_telegram("setWebhook", {"url": webhook_url})
-    return webhook_url
-
-
-def format_task_reminder_message(task: Task, reminder: TaskReminder) -> str:
-    lines = [f"Reminder: {task.content}"]
+def format_task_reminder_message(task: Task, reminder: TaskReminder, user: User) -> str:
+    zone = user_zone(user.timezone)
+    lines = [f"Reminder: {clip_text(task.content, 3400)}"]
     if task.project and task.project.name:
         lines.append(f"Project: {task.project.name}")
     if task.due_date:
-        lines.append(f"Due: {task.due_date.isoformat(sep=' ', timespec='minutes')}")
+        lines.append(f"Due: {local_time(task.due_date, zone):%Y-%m-%d %H:%M}")
     lines.append(
-        f"Reminder time: {reminder.reminder.isoformat(sep=' ', timespec='minutes')}"
+        f"Reminder time: {local_time(reminder.reminder, zone):%Y-%m-%d %H:%M}"
     )
     if task.description:
         preview = task.description.strip()
@@ -99,17 +47,17 @@ def format_task_reminder_message(task: Task, reminder: TaskReminder) -> str:
             preview = f"{preview[:237]}..."
         lines.append("")
         lines.append(preview)
-    return "\n".join(lines)
+    return clip_text("\n".join(lines), MAX_MESSAGE_UNITS)
 
 
 async def process_due_notifications(session_factory: async_sessionmaker) -> None:
-    telegram = bool(settings.TELEGRAM_BOT_TOKEN)
     push = web_push_configured()
-    if not telegram and not push:
-        return
     now = datetime.utcnow()
     batch_size = max(1, min(settings.NOTIFICATION_DELIVERY_BATCH_SIZE, 200))
     async with session_factory() as session:
+        token, _ = resolve_token(await session.get(TelegramBot, 1))
+        if not token and not push:
+            return
         acquired = await session.scalar(
             text("SELECT pg_try_advisory_xact_lock(:key)"),
             {"key": NOTIFICATION_WORKER_LOCK_ID},
@@ -117,9 +65,9 @@ async def process_due_notifications(session_factory: async_sessionmaker) -> None
         if not acquired:
             return
         await _enqueue_events(session, now, batch_size)
-        if telegram:
+        if token:
             await _route_telegram(session, now, batch_size)
-            await _dispatch_telegram(session, now, batch_size)
+            await _dispatch_telegram(session, now, batch_size, token)
         if push:
             await _route_web_push(session, now, batch_size)
             await _dispatch_web_push(session, now, batch_size)
@@ -144,6 +92,10 @@ async def notification_worker(session_factory: async_sessionmaker) -> None:
             raise
         except Exception:
             logger.exception("Notification worker iteration failed")
+        try:
+            await process_daily_digests(session_factory)
+        except Exception:
+            logger.exception("Telegram digest scan failed")
         await asyncio.sleep(interval)
 
 
@@ -259,7 +211,7 @@ def _record_sent(delivery, now):
     delivery.last_error = None
 
 
-async def _dispatch_telegram(session, now, batch_size):
+async def _dispatch_telegram(session, now, batch_size, token):
     deliveries = (await session.scalars(
         select(NotificationDelivery).where(
             NotificationDelivery.channel == "telegram",
@@ -281,11 +233,21 @@ async def _dispatch_telegram(session, now, batch_size):
             delivery.status = "skipped"
             delivery.last_error = "Telegram is unlinked or disabled for this account"
             continue
+        until = quiet_hours_until(user, now)
+        if until and until > now:
+            delivery.next_attempt_at = until
+            continue
         delivery.attempts += 1
+        keyboard = TelegramClient(token).keyboard(user.telegram_chat_id, [
+            ("Done", f"r:d:{delivery.id}"), ("Snooze 1 hour", f"r:s:{delivery.id}"), ("Tomorrow", f"r:t:{delivery.id}"),
+        ])
         try:
-            await send_telegram_message(user.telegram_chat_id,
-                                        format_task_reminder_message(task, reminder))
+            await send_telegram_message(user.telegram_chat_id, format_task_reminder_message(task, reminder, user),
+                                        keyboard, token=token)
             _record_sent(delivery, now)
+        except TelegramError as error:
+            _record_failure(delivery, now, "Telegram delivery request failed", error.retry_after)
+            logger.warning("Telegram delivery %s failed (HTTP %s)", delivery.id, error.status_code)
         except Exception:
             _record_failure(delivery, now, "Telegram delivery request failed")
             logger.warning("Telegram delivery %s failed", delivery.id)

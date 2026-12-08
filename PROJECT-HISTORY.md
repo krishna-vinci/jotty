@@ -148,3 +148,17 @@ What changed:
 Verified: chat backend tests 27, existing kanban, robustness and permissions suites 66, Pi adapter tests 4, full Playwright suite, migration up/down/up on a throwaway copy of real data with identical task data.
 Released 2026-12-08 at `181b2d3`, migration `f1a2b3c4d5e6`; all existing tables identical before and after. One read-only question to the real model answered correctly in 8 seconds.
 Open: proposals with the real model and voice dictation in chat not yet tried. Paragraph break between model calls in one answer is fixed after the release and not live.
+
+## 2026-12-08 - Telegram setup in Settings, daily digest, two-way bot
+
+What changed:
+- Design: `docs/superpowers/specs/2026-12-08-telegram-design.md`.
+- An admin pastes the BotFather token in Settings. It is stored in `telegram_bot` and wins over `TELEGRAM_BOT_TOKEN`. Jotty polls Telegram; the webhook route and its setup variables are gone. `WEBHOOK_PUBLIC_URL` stays as a second sign-in origin and is preferred for links sent to Telegram.
+- Chats connect by link, or by pasting a chat ID and pressing Connect in that chat.
+- Bot: `/today`, `/add`, `/new`, `/help`; other text and voice go to the Assistant, with Apply and Dismiss buttons on proposals. Reminders have Done, Snooze 1 hour and Tomorrow, with times in the account time zone.
+- Daily digest (default 08:00 account time) and quiet hours work. They were saved but unused before.
+- Backend `services/telegram_{client,bot,digest}.py`, migration `a2b3c4d5e6f7` (additive). Frontend `components/telegram/`.
+- E2E stack gains `e2e/fake-telegram.mjs`.
+
+Verified: all backend suites (183 tests), MCP Go tests, Playwright suite, Telegram specs repeated 3 times, migration up/down/up on a throwaway copy of real data with identical tasks, reminders, projects and links.
+Open: not tried against the real Telegram API; voice notes tested with fakes only; not live. First start removes the bot's old webhook, so a rollback must register it again in the old settings page.

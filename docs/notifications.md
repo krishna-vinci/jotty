@@ -61,9 +61,26 @@ and valid browser-generated keys, not arbitrary HTTP destinations.
 - Push acceptance records are delivery attempts, not user read receipts. A lost
   provider response can leave the outcome uncertain; notification tags reduce
   duplicate display but do not guarantee exactly-once receipt.
-- Telegram's subscription/digest/quiet-hour preferences remain separate from
-  this reminder feature. Existing unimplemented Telegram options do not become
-  active merely by adding Web Push.
+
+## Connect Telegram
+
+1. Create a private bot using BotFather in Telegram and copy its token.
+2. As a Jotty admin, paste the token in Settings > Notifications > Telegram.
+   Jotty receives Telegram messages by polling. An optional
+   `TELEGRAM_BOT_TOKEN` environment variable provides a fallback if you remove
+   the token saved in Settings.
+3. Select **Connect Telegram** and press **Start**. If you prefer to paste
+   your chat ID, open the bot and press **Start** to see the ID. Enter it in
+   Settings, then select **Connect** on the confirmation message in Telegram.
+4. Enable reminder notifications or set a daily digest time in Settings. Quiet
+   hours postpone Telegram reminders until the quiet period ends. Digest and
+   quiet-hour times use your Jotty account time zone.
+
+In Telegram, use **Done**, **Snooze 1 hour**, or **Tomorrow** on reminders.
+Use `/today` for the digest, `/add <text>` to add an Inbox task, and `/new`
+to start a fresh Assistant conversation. Where the Assistant is available,
+send text or a voice note and use **Apply** or **Dismiss** to review its
+proposals. `WEBHOOK_PUBLIC_URL`, or else `PUBLIC_URL`, makes task citations clickable.
 
 ## Browser-session API
 

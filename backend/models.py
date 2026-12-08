@@ -1,5 +1,7 @@
 from sqlalchemy import (
     Column,
+    BigInteger,
+    Date,
     Integer,
     String,
     Boolean,
@@ -46,6 +48,11 @@ class User(Base):
     telegram_reminder_notifications = Column(Boolean, default=True, nullable=False)
     telegram_subscription_notifications = Column(Boolean, default=True, nullable=False)
     telegram_daily_digest = Column(Boolean, default=False, nullable=False)
+    telegram_digest_time = Column(String(5), server_default="08:00", nullable=False)
+    telegram_digest_sent_on = Column(Date)
+    telegram_conversation_id = Column(Integer, ForeignKey(
+        "chat_conversations.id", name="fk_users_telegram_conversation", ondelete="SET NULL", use_alter=True,
+    ))
     telegram_quiet_hours_start = Column(String(5), nullable=True)
     telegram_quiet_hours_end = Column(String(5), nullable=True)
     notifications_seen_at = Column(DateTime, nullable=True)
@@ -370,6 +377,18 @@ class TaskSubscription(Base):
     user = relationship("User")
 
 
+class TelegramBot(Base):
+    __tablename__ = "telegram_bot"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_telegram_bot_singleton"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    token = Column(Text)
+    bot_id = Column(BigInteger)
+    username = Column(String(250))
+    last_update_id = Column(BigInteger)
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+
 class TelegramLinkToken(Base):
     __tablename__ = "telegram_link_tokens"
 
@@ -380,6 +399,7 @@ class TelegramLinkToken(Base):
     token = Column(String(64), unique=True, nullable=False, index=True)
     expires_at = Column(DateTime, nullable=False)
     consumed_at = Column(DateTime, nullable=True)
+    chat_id = Column(String(64))
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     user = relationship("User")
@@ -442,6 +462,7 @@ class NotificationDelivery(Base):
     next_attempt_at = Column(DateTime, nullable=True, index=True)
     last_error = Column(Text, nullable=True)
     sent_at = Column(DateTime, nullable=True)
+    acted_at = Column(DateTime)
     failed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

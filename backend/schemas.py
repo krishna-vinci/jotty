@@ -1,8 +1,9 @@
 import re
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, FiniteFloat, StrictBool, StrictInt, field_validator, model_validator,
+    BaseModel, ConfigDict, Field, FiniteFloat, SecretStr, StrictBool, StrictInt, field_validator, model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 from typing import Annotated, Any, List, Literal, Optional
 from datetime import date, datetime, timezone
 from enum import Enum
@@ -406,9 +407,10 @@ class TelegramLinkStartResponse(BaseModel):
 
 class TelegramLinkStatusResponse(BaseModel):
     configured: bool
-    mode: str
+    token_source: Literal["settings", "env"] | None = None
     bot_username: Optional[str] = None
-    webhook_url: Optional[str] = None
+    bot_state: Literal["off", "connecting", "ok", "error"]
+    bot_error: str | None = None
     can_manage_instance: bool = False
     linked: bool = False
     telegram_chat_id: Optional[str] = None
@@ -418,29 +420,39 @@ class TelegramLinkStatusResponse(BaseModel):
     reminder_notifications: bool = True
     subscription_notifications: bool = True
     daily_digest_enabled: bool = False
+    digest_time: str
     quiet_hours_start: Optional[str] = None
     quiet_hours_end: Optional[str] = None
+    timezone: str
 
 
 class TelegramPreferencesUpdate(BaseModel):
     notifications_enabled: bool
     reminder_notifications: bool
-    subscription_notifications: bool
+    subscription_notifications: bool | SkipJsonSchema[None] = None
     daily_digest_enabled: bool
+    digest_time: str | SkipJsonSchema[None] = None
     quiet_hours_start: Optional[str] = None
     quiet_hours_end: Optional[str] = None
 
-    @field_validator("quiet_hours_start", "quiet_hours_end")
+    @field_validator("quiet_hours_start", "quiet_hours_end", "digest_time")
     @classmethod
-    def validate_quiet_hours(cls, value: Optional[str]) -> Optional[str]:
+    def validate_clock_time(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
         stripped = value.strip()
         if not stripped:
             return None
         if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", stripped):
-            raise ValueError("quiet hours must use HH:MM format")
+            raise ValueError("Times must use HH:MM format")
         return stripped
+
+    @model_validator(mode="after")
+    def validate_optional_values(self):
+        for field in ("subscription_notifications", "digest_time"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} needs a value")
+        return self
 
 
 class TelegramTestResponse(BaseModel):
@@ -448,9 +460,16 @@ class TelegramTestResponse(BaseModel):
     detail: str
 
 
-class TelegramWebhookRegistrationResponse(BaseModel):
-    ok: bool
-    webhook_url: str
+class TelegramBotUpdate(BaseModel):
+    token: SecretStr
+
+
+class TelegramChatID(BaseModel):
+    chat_id: str = Field(pattern=r"^[1-9][0-9]{0,63}$")
+
+
+class TelegramChatIDResponse(BaseModel):
+    expires_at: datetime
 
 
 class TextIngestRequest(BaseModel):

@@ -516,13 +516,17 @@ async def create_task_reminder(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    await require_task(db, task_id, current_user.id, "write", lock=True)
-
-    db_reminder = TaskReminder(task_id=task_id, **payload.model_dump())
-    db.add(db_reminder)
+    task = await require_task(db, task_id, current_user.id, "write", lock=True)
+    db_reminder = insert_task_reminder(db, task, payload)
     await db.commit()
     await db.refresh(db_reminder)
     return db_reminder
+
+
+def insert_task_reminder(db: AsyncSession, task: Task, payload: TaskReminderCreate) -> TaskReminder:
+    reminder = TaskReminder(task_id=task.id, **payload.model_dump())
+    db.add(reminder)
+    return reminder
 
 
 @router.get("/tasks/{task_id}/reminders", response_model=List[TaskReminderResponse])

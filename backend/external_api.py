@@ -20,11 +20,7 @@ from backend.api import router as application_router
 from backend.db import get_db
 from backend.models import IntegrationToken, User
 from backend.routers.export import router as export_router
-from backend.routers.notifications import (
-    get_telegram_settings,
-    update_telegram_preferences,
-)
-from backend.schemas import TelegramPreferencesUpdate
+from backend.routers.notifications import router as notifications_router
 from backend.services.auth_service import get_current_user
 
 personal_bearer = HTTPBearer(auto_error=False)
@@ -110,11 +106,6 @@ def _selected_routes(source: APIRouter, allowed: dict[str, set[str]]) -> APIRout
     return router
 
 
-def _safe_notification_status(status) -> dict:
-    # The Telegram webhook URL embeds an instance secret. It is setup-only.
-    return status.model_dump(exclude={"webhook_url"})
-
-
 def create_external_app() -> FastAPI:
     app = FastAPI(
         title="Jotty External API",
@@ -149,19 +140,7 @@ def create_external_app() -> FastAPI:
             "write_enabled": current_user.integration_write_enabled,
         }
 
-    @app.get("/notifications/telegram")
-    async def notification_settings(current_user: User = Depends(get_current_user)):
-        return _safe_notification_status(await get_telegram_settings(current_user))
-
-    @app.patch("/notifications/telegram")
-    async def notification_preferences(
-        payload: TelegramPreferencesUpdate,
-        current_user: User = Depends(get_current_user),
-        db: AsyncSession = Depends(get_db),
-    ):
-        return _safe_notification_status(
-            await update_telegram_preferences(payload, current_user, db)
-        )
+    app.include_router(_selected_routes(notifications_router, {"/notifications/telegram": {"GET", "PATCH"}}))
 
     return app
 

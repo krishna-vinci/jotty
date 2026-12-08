@@ -29,4 +29,5 @@ export default async function globalSetup(_config: FullConfig) {
   reseed()
   await login("owner")
   await login("other")
+  await login("admin")
 }

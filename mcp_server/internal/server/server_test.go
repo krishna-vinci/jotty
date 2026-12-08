@@ -33,7 +33,7 @@ func fixture(t *testing.T, layers map[int]bool) (*mcp.ClientSession, *httptest.S
 			return
 		}
 		if r.URL.Path == "/api/external/notifications/telegram" && r.Method == "GET" {
-			_, _ = w.Write([]byte(`{"notifications_enabled":true,"reminder_notifications":false,"subscription_notifications":true,"daily_digest_enabled":false,"quiet_hours_start":"22:00","quiet_hours_end":"06:00","webhook_url":"secret-webhook"}`))
+			_, _ = w.Write([]byte(`{"notifications_enabled":true,"reminder_notifications":false,"subscription_notifications":true,"daily_digest_enabled":false,"quiet_hours_start":"22:00","quiet_hours_end":"06:00","digest_time":"08:00"}`))
 			return
 		}
 		var body any
@@ -169,8 +169,8 @@ func TestEveryOperationMapsToAPI(t *testing.T) {
 				return
 			}
 			if op.Name == "get_notification_preferences" {
-				if _, ok := value["webhook_url"]; ok {
-					t.Fatal("webhook secret leaked")
+				if value["digest_time"] != "08:00" {
+					t.Fatal(value)
 				}
 				return
 			}

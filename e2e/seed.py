@@ -24,7 +24,6 @@ OTHER = os.environ.get("E2E_OTHER_USERNAME", "e2e-other")
 OTHER_PASSWORD = os.environ.get("E2E_OTHER_PASSWORD", "e2e-other-pass-1")
 API = "http://127.0.0.1:8000/v1"
 DATA_TABLES = (
-    "chat_conversations", "chat_messages", "chat_proposals",
     "tasks", "projects", "kanban_buckets", "labels", "saved_filters", "teams",
     "notification_events", "web_push_subscriptions", "telegram_link_tokens",
     "user_backup_snapshots", "integration_tokens", "user_totp",
@@ -48,6 +47,8 @@ async def reset_and_create_users() -> dict[str, int]:
     from backend.services.auth_service import hash_password
 
     async with async_session() as session:
+        # Users reference conversations, so a cascading truncate would remove every user.
+        await session.execute(text("DELETE FROM chat_conversations"))
         await session.execute(text(
             "TRUNCATE TABLE " + ", ".join(DATA_TABLES) + " CASCADE"
         ))
@@ -55,6 +56,13 @@ async def reset_and_create_users() -> dict[str, int]:
         await session.execute(
             text("DELETE FROM users WHERE username <> ALL(:keep)"), {"keep": list(keep)},
         )
+        await session.execute(text(
+            "UPDATE users SET telegram_chat_id = NULL, telegram_username = NULL, telegram_linked_at = NULL, "
+            "telegram_conversation_id = NULL, telegram_digest_sent_on = NULL, telegram_digest_time = '08:00', "
+            "telegram_quiet_hours_start = NULL, telegram_quiet_hours_end = NULL, "
+            "telegram_notifications_enabled = true, telegram_reminder_notifications = true, "
+            "telegram_subscription_notifications = true, telegram_daily_digest = false"
+        ))
         ids: dict[str, int] = {}
         for username, password in ((OWNER, OWNER_PASSWORD), (OTHER, OTHER_PASSWORD)):
             row = (await session.execute(
@@ -65,7 +73,7 @@ async def reset_and_create_users() -> dict[str, int]:
                     "INSERT INTO users (username, email, password_hash, status, is_admin, timezone, "
                     "integration_api_enabled, integration_write_enabled, telegram_notifications_enabled, "
                     "telegram_reminder_notifications, telegram_subscription_notifications, telegram_daily_digest) "
-                    "VALUES (:u, :e, :p, 0, false, 'UTC', false, false, false, false, false, false) RETURNING id"
+                    "VALUES (:u, :e, :p, 0, false, 'UTC', false, false, true, true, true, false) RETURNING id"
                 ), {"u": username, "e": f"{username}@e2e.invalid", "p": hash_password(password)})).first()
             else:
                 await session.execute(text(

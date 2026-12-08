@@ -164,9 +164,8 @@ voice parsing have custom adapters; voice remains `/ingest/voice` on the API.
 | 2 | `parse_task_voice` | `POST /api/external/ingest/voice` |
 
 Intentional exclusions: `/v1/auth/*`, `/v1/totp/*`, and
-`/v1/integrations/*` remain browser-session-only. Telegram link/unlink, test
-messages, webhook registration, and incoming webhook routes are setup/delivery
-flows. `/health` and `/api/status` are application monitoring endpoints rather
+`/v1/integrations/*` require browser sessions, as do Telegram bot setup,
+linking, test messages, and sending the digest on demand. `/health` and `/api/status` are application monitoring endpoints rather
 than external account operations. There are no project/team delete endpoints,
 share-delete endpoints, restore endpoints, SSE event stream, or OAuth flow in the
 current dedicated API. Coverage does not imply those capabilities exist.

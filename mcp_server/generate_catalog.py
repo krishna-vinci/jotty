@@ -50,7 +50,7 @@ OPERATIONS = [
     ("GET", "/export/backups", "list_backups", 1, "List your stored project/task snapshots."),
     ("GET", "/export/backups/{snapshot_id}", "get_backup", 1, "Read one of your stored project/task snapshots."),
     ("POST", "/export/backups", "create_backup", 3, "Create a project/task snapshot. Keeps seven snapshots and permanently prunes older snapshots."),
-    ("GET", "/notifications/telegram", "get_notification_preferences", 1, "Read your Telegram notification preferences and link status. Does not reveal webhook secrets."),
+    ("GET", "/notifications/telegram", "get_notification_preferences", 1, "Read your Telegram notification preferences and link status."),
     ("PATCH", "/notifications/telegram", "update_notification_preferences", 2, "Update supplied Telegram preferences; unspecified preferences are preserved. Does not send a test message."),
 ]
 

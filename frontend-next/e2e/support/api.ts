@@ -41,7 +41,7 @@ export class Api {
     return (await response.json()) as T
   }
 
-  async send<T>(method: "post" | "patch" | "delete", path: string, data?: unknown): Promise<T> {
+  async send<T>(method: "post" | "patch" | "put" | "delete", path: string, data?: unknown): Promise<T> {
     const response = await this.ctx[method](`/v1${path}`, { data })
     if (!response.ok()) throw new Error(`${method.toUpperCase()} ${path} -> ${response.status()} ${await response.text()}`)
     return (await response.json()) as T

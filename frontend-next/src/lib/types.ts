@@ -110,9 +110,10 @@ export interface UserProfile {
 
 export interface TelegramSettings {
   configured: boolean
-  mode: string
+  token_source: "settings" | "env" | null
   bot_username: string | null
-  webhook_url: string | null
+  bot_state: "off" | "connecting" | "ok" | "error"
+  bot_error: string | null
   can_manage_instance: boolean
   linked: boolean
   telegram_chat_id: string | null
@@ -122,8 +123,10 @@ export interface TelegramSettings {
   reminder_notifications: boolean
   subscription_notifications: boolean
   daily_digest_enabled: boolean
+  digest_time: string
   quiet_hours_start: string | null
   quiet_hours_end: string | null
+  timezone: string
 }
 
 export interface TelegramLinkTokenResponse {
@@ -131,6 +134,15 @@ export interface TelegramLinkTokenResponse {
   expires_at: string
   bot_username: string | null
   link_url: string | null
+}
+
+export interface TelegramChatIdResponse {
+  expires_at: string
+}
+
+export interface TelegramDigestResponse {
+  delivered: boolean
+  detail: string
 }
 
 export interface TotpStatus {

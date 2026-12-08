@@ -108,6 +108,8 @@ class ApplyConflict(Exception):
 
 async def apply(db, proposal_id, user_id, selected):
     proposal = await lock_proposal(db, proposal_id, user_id)
+    if selected is None:
+        selected = [row["key"] for row in proposal.rows]
     keys = sorted(selected)
     if proposal.status == "applied":
         view = await proposal_response(db, proposal, user_id)
